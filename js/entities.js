@@ -1,0 +1,406 @@
+// Courier, pedestrians, cars, obstacles and loose packages.
+(function (PD) {
+  const TAU = Math.PI * 2;
+
+  const ITEMS = [
+    { name: 'Fragile Vase', f: 1.5 }, { name: 'Live Lobster', f: 0.8 }, { name: "Grandma's Dentures", f: 1.2 },
+    { name: 'Bowling Ball', f: 0.35 }, { name: 'Wedding Cake', f: 1.6 }, { name: 'Mystery Goo', f: 1.0 },
+    { name: '100 Rubber Ducks', f: 0.6 }, { name: 'Antique Clock', f: 1.3 }, { name: 'Glass Swan', f: 1.8 },
+    { name: 'Spicy Salsa', f: 1.1 }, { name: 'Tax Documents', f: 0.5 }, { name: 'Angry Bees', f: 0.9 },
+    { name: 'A Single Egg', f: 2.0 }, { name: 'Accordion', f: 0.8 }, { name: 'Ice Sculpture', f: 1.4 },
+    { name: 'Emotional Support Cactus', f: 0.9 }, { name: 'Haunted Doll', f: 0.7 }, { name: 'Jello Tower', f: 1.7 },
+  ];
+  PD.makePackage = (dest, now, color) => {
+    const it = PD.pick(ITEMS);
+    return { item: it.name, fragility: it.f, health: 100, dest, color, pickedAt: now, wob: Math.random() * TAU };
+  };
+
+  function drawBox(g, x, y, s, color, rot, health) {
+    g.save(); g.translate(x, y); g.rotate(rot);
+    g.fillStyle = 'rgba(40,30,70,0.25)'; g.fillRect(-s / 2 + 2, -s / 2 + 3, s, s);
+    g.fillStyle = health < 35 ? '#a86f3c' : '#d39a5b'; g.fillRect(-s / 2, -s / 2, s, s);
+    g.fillStyle = '#f0bf82'; g.beginPath(); g.moveTo(-s / 2, -s / 2); g.lineTo(s / 2, -s / 2); g.lineTo(0, 0); g.closePath(); g.fill();
+    g.fillStyle = color; g.fillRect(-s / 2, -2.5, s, 5);
+    g.strokeStyle = '#7a4b22'; g.lineWidth = 1.5; g.strokeRect(-s / 2, -s / 2, s, s);
+    if (health < 60) { // cracks
+      g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2; g.beginPath();
+      g.moveTo(-s / 2 + 2, -s / 4); g.lineTo(-2, 0); g.lineTo(2, -3); g.lineTo(s / 2 - 2, s / 4); g.stroke();
+    }
+    g.restore();
+  }
+  PD.drawBox = drawBox;
+
+  // ---------------- Courier ----------------
+  class Player {
+    constructor(x, y) {
+      this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.r = 13;
+      this.angle = -Math.PI / 2; this.packages = []; this.capacity = 3;
+      this.stun = 0; this.spin = 0; this.dashT = 0; this.dashCd = 0; this.grip = 1;
+      this.walk = 0; this.squash = 0; this.say = null; this.sayT = 0; this.hitCd = 0; this.t = 0;
+    }
+    speak(str, t = 1.4) { this.say = str; this.sayT = t; }
+    get speed() { return Math.hypot(this.vx, this.vy); }
+
+    update(dt, axis, wantDash, map) {
+      this.t += dt;
+      for (const k of ['stun', 'spin', 'dashT', 'dashCd', 'sayT', 'hitCd', 'squash']) this[k] = Math.max(0, this[k] - dt);
+      const moving = axis.x || axis.y;
+      if (wantDash && this.dashCd <= 0 && this.spin <= 0 && moving) {
+        this.dashT = 0.22; this.dashCd = 1.1;
+        this.vx = axis.x * 440; this.vy = axis.y * 440;
+        PD.Sfx.dash();
+      }
+      const maxS = this.dashT > 0 ? 440 : 225 - this.packages.length * 10;
+      let control = 11 * this.grip;
+      if (this.stun > 0) control *= 0.3;
+      if (this.spin > 0) { control = 0; this.angle += 20 * dt; }
+      if (moving && control > 0 && this.dashT <= 0) {
+        const k = 1 - Math.exp(-control * dt);
+        this.vx += (axis.x * maxS - this.vx) * k; this.vy += (axis.y * maxS - this.vy) * k;
+      } else if (this.dashT <= 0) {
+        const k = Math.exp(-(this.spin > 0 ? 0.5 : 7 * this.grip + 0.3) * dt);
+        this.vx *= k; this.vy *= k;
+      }
+      const sp = this.speed;
+      if (sp > 15 && this.spin <= 0) {
+        const target = Math.atan2(this.vy, this.vx);
+        let d = target - this.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.angle += d * Math.min(1, 14 * dt);
+      }
+      this.walk += sp * dt * 0.08;
+      // Sub-stepped movement so fast dashes cannot tunnel into buildings.
+      const steps = Math.max(1, Math.ceil((sp * dt) / 6));
+      let hit = null;
+      for (let i = 0; i < steps; i++) {
+        this.x += (this.vx * dt) / steps; this.y += (this.vy * dt) / steps;
+        const h = map.collideCircle(this, 0.55);
+        if (h && (!hit || h.impact > hit.impact)) hit = h;
+      }
+      for (const p of this.packages) p.wob += dt * (4 + sp * 0.04);
+      return hit;
+    }
+
+    draw(g, panic) {
+      const { x, y } = this;
+      const sp = this.speed, a = this.angle;
+      const sq = 1 + Math.sin(this.squash * 30) * this.squash * 0.8;
+      g.save(); g.translate(x, y);
+      g.fillStyle = 'rgba(40,30,70,0.3)'; g.beginPath(); g.ellipse(3, 6, 15, 11, 0, 0, TAU); g.fill();
+      g.rotate(a); g.scale(sq, 2 - sq);
+      // Legs.
+      const step = Math.sin(this.walk * 2.2) * Math.min(1, sp / 80) * 7;
+      g.fillStyle = '#2b2d42';
+      g.beginPath(); g.ellipse(step, -6, 6, 4, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(-step, 6, 6, 4, 0, 0, TAU); g.fill();
+      // Flailing arms: the faster we go, the more panicked the arms.
+      const flail = Math.sin(this.t * (sp > 150 ? 28 : 10)) * (0.4 + Math.min(1, sp / 200) * 0.9);
+      g.fillStyle = '#f6c9a0';
+      for (const side of [-1, 1]) {
+        g.save(); g.rotate(side * (1.2 + flail * side * 0.6));
+        g.beginPath(); g.ellipse(13, 0, 6, 3.5, 0, 0, TAU); g.fill(); g.restore();
+      }
+      // Body: orange uniform.
+      g.fillStyle = '#ff8c42'; g.beginPath(); g.ellipse(0, 0, 11, 13, 0, 0, TAU); g.fill();
+      g.fillStyle = '#ffd166'; g.fillRect(-3, -12, 6, 24);
+      g.strokeStyle = '#a44a1f'; g.lineWidth = 2; g.beginPath(); g.ellipse(0, 0, 11, 13, 0, 0, TAU); g.stroke();
+      // Head + cap.
+      g.fillStyle = '#f6c9a0'; g.beginPath(); g.arc(1, 0, 7.5, 0, TAU); g.fill();
+      g.fillStyle = '#ef476f'; g.beginPath(); g.arc(-1, 0, 7.5, Math.PI * 0.5, Math.PI * 1.5); g.fill();
+      g.fillRect(4, -5, 6, 10);
+      g.restore();
+
+      // Package stack: carried above the head, wobbling dangerously.
+      const ox = Math.cos(a) * 8, oy = Math.sin(a) * 8;
+      this.packages.forEach((p, i) => {
+        const wob = Math.sin(p.wob) * (0.08 + Math.min(1, sp / 220) * 0.25) * (i + 1);
+        drawBox(g, x + ox + Math.sin(p.wob) * i * 2.5, y + oy - 10 - i * 9, 16, p.color, wob, p.health);
+      });
+
+      if (this.stun > 0 || this.spin > 0) { // cartoon stars
+        g.fillStyle = '#ffe066';
+        for (let i = 0; i < 3; i++) {
+          const sa = this.t * 7 + (i * TAU) / 3;
+          PD.drawStar(g, x + Math.cos(sa) * 16, y - 14 + Math.sin(sa) * 6, 5, 2.2);
+        }
+      }
+      if (panic) { // sweat drops when time is running out
+        g.fillStyle = '#7fd3ff';
+        const d = (this.t * 2) % 1;
+        g.beginPath(); g.arc(x + 12, y - 10 + d * 10, 2.5, 0, TAU); g.fill();
+      }
+      if (this.dashT > 0) {
+        g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3;
+        for (let i = 0; i < 3; i++) {
+          g.beginPath(); const off = (i - 1) * 8;
+          g.moveTo(x - Math.cos(a) * 18 - Math.sin(a) * off, y - Math.sin(a) * 18 + Math.cos(a) * off);
+          g.lineTo(x - Math.cos(a) * 40 - Math.sin(a) * off, y - Math.sin(a) * 40 + Math.cos(a) * off);
+          g.stroke();
+        }
+      }
+    }
+  }
+
+  // ---------------- Pedestrians ----------------
+  const SHIRTS = ['#06d6a0', '#118ab2', '#ef476f', '#8338ec', '#ffd166', '#73d2de', '#f4845f'];
+  const HAIR = ['#2b2d42', '#7f5539', '#e9c46a', '#ffffff', '#d62828', '#9d4edd'];
+  const BUMP_LINES = ['HEY!', 'MY LATTE!', 'RUDE!', 'I saw my life flash!', "I'll call your manager!", 'OW, MY HIP!', 'Watch it, box boy!', 'Not again...', 'AAAAA!', 'My podcast!'];
+  const IDLE_LINES = ['Nice hat!', 'Is that my package?', 'Slow down!', 'Lovely day.', 'Where is my order?!', 'Hi courier!'];
+  PD.BUMP_LINES = BUMP_LINES;
+
+  class Pedestrian {
+    constructor(map, tx, ty) {
+      this.map = map; this.tx = tx; this.ty = ty; this.ptx = tx; this.pty = ty;
+      this.x = (tx + 0.5) * PD.TILE; this.y = (ty + 0.5) * PD.TILE; this.vx = 0; this.vy = 0;
+      this.r = 10; this.jogger = Math.random() < 0.2;
+      this.speed = this.jogger ? PD.rand(95, 120) : PD.rand(40, 70);
+      this.shirt = PD.pick(SHIRTS); this.hair = PD.pick(HAIR);
+      this.state = 'walk'; this.timer = 0; this.angle = 0; this.walk = Math.random() * 10; this.spinA = 0;
+      this.say = null; this.sayT = 0; this.bumpCd = 0;
+      this.pickNext();
+    }
+    speak(str, t = 1.6) { this.say = str; this.sayT = t; }
+    pickNext() {
+      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([dx, dy]) => [this.tx + dx, this.ty + dy])
+        .filter(([x, y]) => this.map.get(x, y) === PD.T.SIDEWALK && !(x === this.ptx && y === this.pty));
+      const choice = n.length ? PD.pick(n) : [this.ptx, this.pty];
+      this.ptx = this.tx; this.pty = this.ty;
+      [this.tx, this.ty] = choice;
+    }
+    knock(vx, vy) {
+      this.state = 'knocked'; this.timer = 1.1; this.vx = vx; this.vy = vy; this.spinA = 0;
+      this.speak(PD.pick(BUMP_LINES));
+      this.bumpCd = 0.8;
+    }
+    update(dt) {
+      this.sayT = Math.max(0, this.sayT - dt); this.bumpCd = Math.max(0, this.bumpCd - dt);
+      if (this.state === 'knocked') {
+        this.timer -= dt; this.spinA += dt * 18;
+        const k = Math.exp(-3 * dt); this.vx *= k; this.vy *= k;
+        this.x += this.vx * dt; this.y += this.vy * dt;
+        this.map.collideCircle(this, 0.6);
+        if (this.timer <= 0) this.recover();
+        return;
+      }
+      if (this.state === 'pause') { this.timer -= dt; if (this.timer <= 0) this.state = 'walk'; return; }
+      const gx = (this.tx + 0.5) * PD.TILE, gy = (this.ty + 0.5) * PD.TILE;
+      const dx = gx - this.x, dy = gy - this.y, d = Math.hypot(dx, dy);
+      if (d < 2) {
+        this.x = gx; this.y = gy;
+        if (this.state === 'return') this.state = 'walk';
+        if (Math.random() < 0.06) { this.state = 'pause'; this.timer = PD.rand(0.8, 2.2); }
+        this.pickNext();
+        return;
+      }
+      this.vx = (dx / d) * this.speed; this.vy = (dy / d) * this.speed;
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      this.angle = Math.atan2(dy, dx); this.walk += this.speed * dt * 0.1;
+      if (this.state === 'return') {
+        this.timer -= dt;
+        this.map.collideCircle(this, 0);
+        if (this.timer <= 0) { this.x = gx; this.y = gy; this.state = 'walk'; } // give up and teleport-shuffle
+      }
+    }
+    recover() {
+      // Walk back to the nearest sidewalk tile.
+      const cx = Math.floor(this.x / PD.TILE), cy = Math.floor(this.y / PD.TILE);
+      let best = null, bd = Infinity;
+      for (let y = cy - 4; y <= cy + 4; y++) for (let x = cx - 4; x <= cx + 4; x++) {
+        if (this.map.get(x, y) !== PD.T.SIDEWALK) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) { this.tx = best[0]; this.ty = best[1]; this.ptx = best[0]; this.pty = best[1]; }
+      this.state = 'return'; this.timer = 4;
+    }
+    draw(g) {
+      const { x, y } = this;
+      g.save(); g.translate(x, y);
+      g.fillStyle = 'rgba(40,30,70,0.25)'; g.beginPath(); g.ellipse(2, 5, 11, 8, 0, 0, TAU); g.fill();
+      g.rotate(this.state === 'knocked' ? this.spinA : this.angle);
+      const moving = this.state === 'walk' || this.state === 'return';
+      const step = moving ? Math.sin(this.walk * 2) * 5 : 0;
+      g.fillStyle = '#3d405b';
+      g.beginPath(); g.ellipse(step, -4, 4.5, 3, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(-step, 4, 4.5, 3, 0, 0, TAU); g.fill();
+      g.fillStyle = this.shirt; g.beginPath(); g.ellipse(0, 0, 8, 10, 0, 0, TAU); g.fill();
+      g.strokeStyle = PD.shade(this.shirt, -0.4); g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = this.hair; g.beginPath(); g.arc(0, 0, 5.5, 0, TAU); g.fill();
+      if (this.jogger) { g.fillStyle = '#ff006e'; g.fillRect(-1, -6, 2, 12); }
+      g.restore();
+      if (this.state === 'knocked') {
+        g.fillStyle = '#ffe066';
+        for (let i = 0; i < 3; i++) { const a = this.spinA * 0.5 + (i * TAU) / 3; PD.drawStar(g, x + Math.cos(a) * 13, y - 10 + Math.sin(a) * 5, 4, 1.8); }
+      }
+    }
+  }
+  PD.IDLE_LINES = IDLE_LINES;
+
+  // ---------------- Cars ----------------
+  const CAR_COLORS = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#ffb703', '#9d4edd', '#ffffff'];
+  class Car {
+    constructor(lane, pos) {
+      this.lane = lane;
+      this.dx = lane.horiz ? lane.dir : 0; this.dy = lane.horiz ? 0 : lane.dir;
+      this.x = lane.horiz ? pos : lane.coord; this.y = lane.horiz ? lane.coord : pos;
+      this.cruise = PD.rand(105, 150); this.speed = this.cruise;
+      this.color = PD.pick(CAR_COLORS); this.hl = 29; this.hw = 15;
+      this.waitT = 0; this.honkCd = 0;
+      this.icecream = Math.random() < 0.2;
+    }
+    // Position of point p in car-local coordinates (along, lateral).
+    local(px, py) {
+      const dx = px - this.x, dy = py - this.y;
+      return { along: dx * this.dx + dy * this.dy, lat: -dx * this.dy + dy * this.dx };
+    }
+    update(dt, game) {
+      this.honkCd = Math.max(0, this.honkCd - dt);
+      let blocked = false, blockedByPlayer = false;
+      const check = (e) => {
+        const l = this.local(e.x, e.y);
+        if (l.along > this.hl - 4 && l.along < this.hl + 60 && Math.abs(l.lat) < this.hw + (e.r || 12)) return true;
+        return false;
+      };
+      if (check(game.player)) { blocked = true; blockedByPlayer = true; }
+      for (const p of game.peds) if (!blocked && check(p)) blocked = true;
+      for (const c of game.cars) {
+        if (c === this || blocked) continue;
+        if (check({ x: c.x, y: c.y, r: 14 })) blocked = true;
+      }
+      if (blocked) this.waitT += dt; else this.waitT = 0;
+      // Impatient drivers eventually just go (slowly) to avoid gridlock.
+      const target = blocked && this.waitT < 2.2 ? 0 : blocked ? 35 : this.cruise;
+      this.speed += (target - this.speed) * Math.min(1, (target < this.speed ? 8 : 1.5) * dt);
+      if (blockedByPlayer && this.honkCd <= 0 && this.waitT > 0.3) {
+        this.honkCd = 2.5; game.fx.text(this.x, this.y - 22, 'HONK!', '#ffbe0b', 18, 0.9); PD.Sfx.honk();
+      }
+      this.x += this.dx * this.speed * dt; this.y += this.dy * this.speed * dt;
+      const m = game.map, pad = 70;
+      if (this.x > m.pw + pad) this.x = -pad; if (this.x < -pad) this.x = m.pw + pad;
+      if (this.y > m.ph + pad) this.y = -pad; if (this.y < -pad) this.y = m.ph + pad;
+    }
+    // Circle vs oriented box. Returns {nx, ny, depth} in world space or null.
+    hitCircle(e) {
+      const l = this.local(e.x, e.y);
+      const ca = PD.clamp(l.along, -this.hl, this.hl), cl = PD.clamp(l.lat, -this.hw, this.hw);
+      const da = l.along - ca, dl = l.lat - cl, d = Math.hypot(da, dl);
+      if (d >= e.r) return null;
+      let na, nl;
+      if (d > 0.001) { na = da / d; nl = dl / d; } else { na = 0; nl = l.lat >= 0 ? 1 : -1; }
+      return { nx: na * this.dx - nl * this.dy, ny: na * this.dy + nl * this.dx, depth: e.r - d };
+    }
+    draw(g) {
+      g.save(); g.translate(this.x, this.y); g.rotate(Math.atan2(this.dy, this.dx));
+      const L = this.hl, Wd = this.hw;
+      g.fillStyle = 'rgba(40,30,70,0.3)'; g.beginPath(); g.roundRect(-L + 4, -Wd + 6, L * 2, Wd * 2, 8); g.fill();
+      const body = this.icecream ? '#fdfcdc' : this.color;
+      g.fillStyle = PD.shade(body, -0.25); g.beginPath(); g.roundRect(-L, -Wd, L * 2, Wd * 2, 8); g.fill();
+      g.fillStyle = body; g.beginPath(); g.roundRect(-L + 2, -Wd + 2, L * 2 - 4, Wd * 2 - 4, 7); g.fill();
+      // Faceted roof + windscreens.
+      g.fillStyle = PD.shade(body, 0.2); g.beginPath(); g.moveTo(-10, -Wd + 3); g.lineTo(10, -Wd + 3); g.lineTo(6, 0); g.lineTo(-14, 0); g.closePath(); g.fill();
+      g.fillStyle = PD.shade(body, -0.1); g.beginPath(); g.moveTo(-14, 0); g.lineTo(6, 0); g.lineTo(10, Wd - 3); g.lineTo(-10, Wd - 3); g.closePath(); g.fill();
+      g.fillStyle = '#26314d'; g.fillRect(10, -Wd + 4, 8, Wd * 2 - 8); g.fillRect(-20, -Wd + 4, 6, Wd * 2 - 8);
+      g.fillStyle = '#fff6b0'; g.fillRect(L - 4, -Wd + 3, 4, 5); g.fillRect(L - 4, Wd - 8, 4, 5);
+      g.fillStyle = '#ff4d6d'; g.fillRect(-L, -Wd + 3, 3, 5); g.fillRect(-L, Wd - 8, 3, 5);
+      if (this.icecream) { // giant cone on the roof
+        g.rotate(-Math.atan2(this.dy, this.dx));
+        g.fillStyle = '#e9c46a'; g.beginPath(); g.moveTo(-6, 0); g.lineTo(6, 0); g.lineTo(0, 14); g.closePath(); g.fill();
+        g.fillStyle = '#ffafcc'; g.beginPath(); g.arc(0, -2, 8, 0, TAU); g.fill();
+      }
+      g.restore();
+    }
+  }
+
+  // ---------------- Obstacles ----------------
+  const KINDS = {
+    cone: { r: 9, push: true, mass: 0.25, solid: true },
+    trash: { r: 13, push: true, mass: 0.9, solid: true },
+    crate: { r: 16, push: false, solid: true },
+    puddle: { r: 26, area: true },
+    banana: { r: 10, area: true },
+  };
+  class Obstacle {
+    constructor(kind, x, y) {
+      Object.assign(this, KINDS[kind]);
+      this.kind = kind; this.x = x; this.y = y; this.vx = 0; this.vy = 0;
+      this.rot = Math.random() * TAU; this.vr = 0; this.spilled = false; this.dead = false;
+      this.pop = 0.0001; // spawn pop-in animation
+      this.seed = Math.random();
+    }
+    update(dt, map) {
+      this.pop = Math.min(1, this.pop + dt * 3);
+      if (!this.push) return;
+      this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.vr * dt;
+      const k = Math.exp(-3.5 * dt); this.vx *= k; this.vy *= k; this.vr *= k;
+      map.collideCircle(this, 0.5);
+    }
+    draw(g) {
+      const s = this.pop < 1 ? 1 + Math.sin(this.pop * Math.PI) * 0.4 : 1;
+      g.save(); g.translate(this.x, this.y); g.scale(s * Math.min(1, this.pop * 2), s * Math.min(1, this.pop * 2));
+      if (this.kind === 'puddle') {
+        g.fillStyle = 'rgba(90,170,230,0.55)'; g.beginPath();
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU, rr = this.r * (0.8 + PD.hash(i, 1, this.seed * 1000) * 0.35);
+          g.lineTo(Math.cos(a) * rr * 1.2, Math.sin(a) * rr * 0.8);
+        }
+        g.closePath(); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(-6, -5, 7, 3, -0.3, 0, TAU); g.fill();
+      } else if (this.kind === 'banana') {
+        g.rotate(this.rot);
+        g.strokeStyle = '#ffd60a'; g.lineWidth = 6; g.lineCap = 'round';
+        g.beginPath(); g.arc(0, -4, 9, 0.3, Math.PI - 0.3); g.stroke();
+        g.strokeStyle = '#6b4f1d'; g.lineWidth = 3; g.beginPath(); g.moveTo(8, 0); g.lineTo(11, -2); g.stroke();
+      } else if (this.kind === 'cone') {
+        g.rotate(this.rot);
+        g.fillStyle = 'rgba(40,30,70,0.25)'; g.fillRect(-8, -6, 18, 18);
+        g.fillStyle = '#e85d04'; g.fillRect(-9, -9, 18, 18);
+        g.fillStyle = '#ff8800'; g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.fill();
+        g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 4.5, 0, TAU); g.stroke();
+        g.fillStyle = '#ffba08'; g.beginPath(); g.arc(0, 0, 2, 0, TAU); g.fill();
+      } else if (this.kind === 'trash') {
+        g.rotate(this.rot);
+        g.fillStyle = 'rgba(40,30,70,0.25)'; g.beginPath(); g.arc(3, 4, 13, 0, TAU); g.fill();
+        g.fillStyle = '#6c757d'; g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill();
+        g.fillStyle = '#8d99ae'; g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.fill();
+        g.strokeStyle = '#5c677d'; g.lineWidth = 2; g.beginPath(); g.moveTo(-10, 0); g.lineTo(10, 0); g.stroke();
+        g.fillStyle = '#495057'; g.fillRect(-3, -2, 6, 4);
+      } else if (this.kind === 'crate') {
+        g.fillStyle = 'rgba(40,30,70,0.25)'; g.fillRect(-12, -11, 32, 32);
+        g.fillStyle = '#ffbe0b'; g.fillRect(-16, -16, 32, 32);
+        g.strokeStyle = '#2b2140'; g.lineWidth = 4;
+        g.beginPath(); g.moveTo(-14, -14); g.lineTo(14, 14); g.moveTo(14, -14); g.lineTo(-14, 14); g.stroke();
+        g.lineWidth = 2; g.strokeRect(-16, -16, 32, 32);
+      }
+      g.restore();
+    }
+  }
+
+  // ---------------- Loose package (knocked off the stack) ----------------
+  class LoosePackage {
+    constructor(pkg, x, y, vx, vy) {
+      this.pkg = pkg; this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+      this.z = 10; this.vz = 260; this.r = 9; this.t = 0; this.rot = 0;
+    }
+    update(dt, map) {
+      this.t += dt;
+      this.vz -= 900 * dt; this.z += this.vz * dt;
+      if (this.z < 0) { this.z = 0; this.vz = Math.abs(this.vz) > 60 ? -this.vz * 0.45 : 0; }
+      if (this.z === 0) { const k = Math.exp(-5 * dt); this.vx *= k; this.vy *= k; }
+      this.rot += Math.hypot(this.vx, this.vy) * dt * 0.05;
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      map.collideCircle(this, 0.5);
+    }
+    draw(g) {
+      g.fillStyle = 'rgba(40,30,70,0.25)'; g.beginPath(); g.ellipse(this.x, this.y + 4, 10, 6, 0, 0, TAU); g.fill();
+      drawBox(g, this.x, this.y - this.z, 16, this.pkg.color, this.rot, this.pkg.health);
+      if (this.z === 0) { // bobbing "pick me up" arrow
+        const b = Math.sin(this.t * 6) * 3;
+        g.fillStyle = this.pkg.color; g.beginPath();
+        g.moveTo(this.x - 6, this.y - 24 + b); g.lineTo(this.x + 6, this.y - 24 + b); g.lineTo(this.x, this.y - 16 + b);
+        g.closePath(); g.fill();
+      }
+    }
+  }
+
+  PD.Player = Player; PD.Pedestrian = Pedestrian; PD.Car = Car; PD.Obstacle = Obstacle; PD.LoosePackage = LoosePackage;
+})(window.PD);

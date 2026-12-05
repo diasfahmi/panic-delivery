@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PANIC DELIVERY</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game" aria-label="PANIC DELIVERY game"></canvas>
+
+    <!-- In-game HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="card score"><small>SCORE</small><strong id="hud-score">0</strong><em id="hud-streak"></em></div>
+        <div class="card timer" id="hud-timer-card"><small>SHIFT ENDS IN</small><strong id="hud-timer">2:30</strong></div>
+        <div class="card goal"><small>DELIVERED</small><strong id="hud-goal">0 / 8</strong><div id="hud-pips"></div></div>
+      </div>
+      <div id="hud-ticker"></div>
+      <div id="hud-packages"></div>
+      <div id="hud-hint" class="hidden"></div>
+    </div>
+    <div id="end-banner" class="hidden"></div>
+    <button id="btn-mute" title="Mute (M)">🔊</button>
+
+    <!-- Start screen -->
+    <section id="screen-start" class="screen">
+      <div class="panel">
+        <div class="logo">
+          <span class="w1">PANIC</span>
+          <span class="w2">DELIVERY</span>
+          <div class="box-icon"></div>
+        </div>
+        <p class="tagline">You are the worst courier in town. Deliver anyway.</p>
+        <div class="howto">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Run around in a panic</span></div>
+          <div><kbd class="wide">SPACE</kbd><span>Dash (fast, very crashy)</span></div>
+          <div><i class="dot depot"></i><span>Grab up to 3 packages at the purple <b>DEPOT</b></span></div>
+          <div><i class="dot dest"></i><span>Run to the colored door markers to deliver</span></div>
+          <div><i class="dot boom"></i><span>Crashes damage packages. Bananas are a war crime.</span></div>
+        </div>
+        <p class="goal-line">Deliver <b>8 packages</b> in <b>2:30</b>. Faster + less broken = more points.</p>
+        <button id="btn-start" class="big-btn">START SHIFT</button>
+        <p class="small">Press <kbd>ENTER</kbd> to start · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
+        <p class="small" id="start-best"></p>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screen-pause" class="screen hidden">
+      <div class="panel slim">
+        <h2>COFFEE BREAK</h2>
+        <p class="tagline">The packages will wait. The timer won't... except right now.</p>
+        <button id="btn-resume" class="big-btn">RESUME</button>
+        <button id="btn-pause-restart" class="ghost-btn">Restart shift (R)</button>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="screen-results" class="screen hidden">
+      <div class="panel">
+        <h2 id="res-title">SHIFT COMPLETE</h2>
+        <p class="tagline" id="res-sub"></p>
+        <div id="res-stars"></div>
+        <div class="rank-label">Performance review</div>
+        <div id="res-rank"></div>
+        <div class="final"><small>FINAL SCORE</small><strong id="res-score">0</strong><em id="res-best"></em></div>
+        <div id="res-stats"></div>
+        <p id="res-note"></p>
+        <button id="btn-restart" class="big-btn">TRY AGAIN</button>
+        <p class="small">Press <kbd>ENTER</kbd> or <kbd>R</kbd> to restart</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/util.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

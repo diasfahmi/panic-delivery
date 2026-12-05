@@ -1,0 +1,130 @@
+// DOM overlays: HUD, start / pause / results screens.
+(function (PD) {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const UI = {
+    init(game) {
+      this.game = game;
+      this.el = {
+        hud: $('hud'), score: $('hud-score'), streak: $('hud-streak'), timer: $('hud-timer'), timerCard: $('hud-timer-card'),
+        goal: $('hud-goal'), pips: $('hud-pips'), pkgs: $('hud-packages'), ticker: $('hud-ticker'), hint: $('hud-hint'),
+        start: $('screen-start'), pause: $('screen-pause'), results: $('screen-results'), banner: $('end-banner'),
+        mute: $('btn-mute'),
+      };
+      $('btn-start').addEventListener('click', () => { PD.Sfx.click(); game.start(); });
+      $('btn-restart').addEventListener('click', () => { PD.Sfx.click(); game.start(); });
+      $('btn-resume').addEventListener('click', () => game.togglePause());
+      $('btn-pause-restart').addEventListener('click', () => game.start());
+      this.el.mute.addEventListener('click', () => this.setMuted(PD.Sfx.toggleMute()));
+      $('start-best').textContent = game.best ? `Best score: ${game.best}` : '';
+      return this;
+    },
+
+    reset() {
+      this.lastPkgSig = ''; this.lastScore = -1; this.lastTime = -1; this.lastGoal = -1;
+      this.el.pips.innerHTML = Array.from({ length: PD.LEVEL.goal }, () => '<i></i>').join('');
+      this.el.ticker.classList.remove('show');
+    },
+
+    show(state) {
+      const e = this.el;
+      e.start.classList.toggle('hidden', state !== 'start');
+      e.pause.classList.toggle('hidden', state !== 'paused');
+      e.results.classList.toggle('hidden', state !== 'results');
+      e.hud.classList.toggle('hidden', !['playing', 'paused', 'ending'].includes(state));
+      e.banner.classList.toggle('hidden', state !== 'ending');
+      if (state === 'ending') {
+        e.banner.textContent = this.game.won ? 'SHIFT COMPLETE!' : "TIME'S UP!";
+        e.banner.className = this.game.won ? 'win' : 'lose';
+      }
+      if (state === 'playing') this.update(true);
+    },
+
+    setMuted(m) { this.el.mute.textContent = m ? '🔇' : '🔊'; this.el.mute.title = m ? 'Unmute (M)' : 'Mute (M)'; },
+
+    ticker(msg) {
+      const t = this.el.ticker;
+      t.textContent = msg;
+      t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+      clearTimeout(this.tickTimer);
+      this.tickTimer = setTimeout(() => t.classList.remove('show'), 3200);
+    },
+
+    flashScore() {
+      const s = this.el.score.parentElement;
+      s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
+    },
+
+    update(force) {
+      const g = this.game, e = this.el, p = g.player;
+      if (force || g.score !== this.lastScore) {
+        this.lastScore = g.score;
+        e.score.textContent = g.score;
+        const mult = 1 + Math.min(g.streak, 4) * 0.25;
+        e.streak.textContent = g.streak > 0 ? `next x${mult.toFixed(2)}` : '';
+      }
+      const sec = Math.ceil(g.time);
+      if (force || sec !== this.lastTime) {
+        this.lastTime = sec;
+        e.timer.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        e.timerCard.classList.toggle('danger', sec <= 20);
+      }
+      if (force || g.delivered !== this.lastGoal) {
+        this.lastGoal = g.delivered;
+        e.goal.textContent = `${g.delivered} / ${PD.LEVEL.goal}`;
+        [...e.pips.children].forEach((pip, i) => pip.classList.toggle('on', i < g.delivered));
+      }
+      const sig = p.packages.map((k) => `${k.item}${Math.ceil(k.health / 5)}`).join('|') + g.loose.length;
+      if (force || sig !== this.lastPkgSig) {
+        this.lastPkgSig = sig;
+        const cards = p.packages.map((k) => {
+          const h = Math.max(0, Math.round(k.health));
+          const col = h > 60 ? '#06d6a0' : h > 30 ? '#ffbe0b' : '#ff4d6d';
+          return `<div class="pkg" style="--c:${k.color}">
+            <div class="pkg-tag"></div>
+            <div class="pkg-body"><b>${esc(k.item)}</b><span>to ${esc(k.dest.name)}</span>
+              <div class="bar"><div style="width:${h}%;background:${col}"></div></div></div>
+            <div class="pkg-hp">${h}%</div></div>`;
+        });
+        for (let i = p.packages.length; i < p.capacity; i++) cards.push('<div class="pkg empty">empty slot</div>');
+        e.pkgs.innerHTML = cards.join('');
+      }
+      let hint = '';
+      if (!g.firstPickup) hint = 'Run to the glowing <b>PICKUP</b> circle at the purple depot · <kbd>WASD</kbd>/<kbd>Arrows</kbd> move';
+      else if (g.loose.length && p.packages.length < p.capacity) hint = 'A package fell! Walk over it to grab it back';
+      else if (p.packages.length && g.delivered === 0) hint = 'Follow the colored arrows to the doors · <kbd>SPACE</kbd> to dash (risky!)';
+      else if (!p.packages.length && !g.loose.length) hint = 'Empty-handed! Back to the depot for more';
+      if (hint !== this.lastHint) { this.lastHint = hint; e.hint.innerHTML = hint; e.hint.classList.toggle('hidden', !hint); }
+    },
+
+    showResults(r) {
+      this.show('results');
+      $('res-title').textContent = r.won ? 'SHIFT COMPLETE' : "TIME'S UP!";
+      $('res-sub').textContent = r.won ? 'Every package delivered. Some of them even in one piece.' : `You delivered ${r.delivered} of ${r.goal}. The rest are "in transit".`;
+      $('res-rank').textContent = r.rank;
+      $('res-stars').innerHTML = [0, 1, 2].map((i) => `<span class="${i < r.stars ? 'on' : ''}">★</span>`).join('');
+      $('res-score').textContent = r.score;
+      $('res-best').textContent = r.newBest ? 'NEW PERSONAL BEST!' : `Best: ${r.best}`;
+      const rows = [
+        ['Packages delivered', `${r.delivered} / ${r.goal}`],
+        ['Time bonus', r.won ? `+${r.timeBonus}` : '—'],
+        ['Longest streak', r.maxStreak],
+        ['Things you crashed into', r.crashes],
+        ['Pedestrians bonked', r.bumps],
+        ['Times hit by a car', r.carHits],
+        ['Packages destroyed', r.destroyed],
+      ];
+      $('res-stats').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+      const notes = [];
+      if (r.carHits) notes.push('HR would like a word about the cars.');
+      if (r.bumps >= 3) notes.push('Several pedestrians have filed complaints.');
+      if (r.destroyed) notes.push(`${r.destroyed} package(s) are now "abstract art".`);
+      if (!r.crashes) notes.push('Zero crashes? Are you sure you work here?');
+      $('res-note').textContent = notes[0] || 'Manager says: "Could be worse. Has been worse."';
+      $('start-best').textContent = `Best score: ${r.best}`;
+    },
+  };
+
+  PD.UI = UI;
+})(window.PD);
