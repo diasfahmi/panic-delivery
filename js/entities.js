@@ -37,20 +37,41 @@
       this.angle = -Math.PI / 2; this.packages = []; this.capacity = 3;
       this.stun = 0; this.spin = 0; this.dashT = 0; this.dashCd = 0; this.grip = 1;
       this.walk = 0; this.squash = 0; this.say = null; this.sayT = 0; this.hitCd = 0; this.t = 0;
+      this.dashQueue = 0; this.trail = []; this.readyFlash = 0;
+      this.events = { dashed: false, denied: false, ready: false, dashEnded: false };
     }
+    get dashReady() { return this.dashCd <= 0; }
+    // 0 = just used, 1 = ready.
+    get dashCharge() { return 1 - this.dashCd / PD.TUNE.dash.cooldown; }
     speak(str, t = 1.4) { this.say = str; this.sayT = t; }
     get speed() { return Math.hypot(this.vx, this.vy); }
 
     update(dt, axis, wantDash, map) {
       this.t += dt;
-      for (const k of ['stun', 'spin', 'dashT', 'dashCd', 'sayT', 'hitCd', 'squash']) this[k] = Math.max(0, this[k] - dt);
+      const D = PD.TUNE.dash, ev = this.events;
+      ev.dashed = ev.denied = ev.ready = ev.dashEnded = false;
+      const wasCd = this.dashCd > 0, wasDash = this.dashT > 0;
+      for (const k of ['stun', 'spin', 'dashT', 'dashCd', 'sayT', 'hitCd', 'squash', 'dashQueue', 'readyFlash']) this[k] = Math.max(0, this[k] - dt);
+      if (wasCd && this.dashCd <= 0) { ev.ready = true; this.readyFlash = 0.35; }
+      if (wasDash && this.dashT <= 0) ev.dashEnded = true;
       const moving = axis.x || axis.y;
-      if (wantDash && this.dashCd <= 0 && this.spin <= 0 && moving) {
-        this.dashT = 0.22; this.dashCd = 1.1;
-        this.vx = axis.x * 440; this.vy = axis.y * 440;
-        PD.Sfx.dash();
+      // Dash is edge-triggered (held SPACE never repeats). A press slightly early is buffered.
+      if (wantDash) {
+        if (this.dashCd <= 0) this.dashQueue = D.buffer;
+        else if (this.dashCd <= D.buffer) this.dashQueue = D.buffer + this.dashCd;
+        else ev.denied = true;
       }
-      const maxS = this.dashT > 0 ? 440 : 225 - this.packages.length * 10;
+      if (this.dashQueue > 0 && this.dashCd <= 0 && this.spin <= 0 && moving) {
+        this.dashQueue = 0;
+        this.dashT = D.duration; this.dashCd = D.cooldown;
+        this.vx = axis.x * D.speed; this.vy = axis.y * D.speed;
+        this.squash = 0.25; ev.dashed = true; this.dashCount = (this.dashCount || 0) + 1;
+      }
+      // Afterimages while dashing.
+      if (this.dashT > 0) this.trail.push({ x: this.x, y: this.y, a: this.angle, t: 0.25 });
+      for (const tr of this.trail) tr.t -= dt;
+      this.trail = this.trail.filter((tr) => tr.t > 0);
+      const maxS = this.dashT > 0 ? D.speed : 225 - this.packages.length * 10;
       let control = 11 * this.grip;
       if (this.stun > 0) control *= 0.3;
       if (this.spin > 0) { control = 0; this.angle += 20 * dt; }
@@ -84,9 +105,28 @@
       const { x, y } = this;
       const sp = this.speed, a = this.angle;
       const sq = 1 + Math.sin(this.squash * 30) * this.squash * 0.8;
+      // Dash afterimages: ghost silhouettes along the path.
+      for (const tr of this.trail) {
+        g.save(); g.globalAlpha = (tr.t / 0.25) * 0.35; g.translate(tr.x, tr.y); g.rotate(tr.a);
+        g.fillStyle = '#4cc9f0'; g.beginPath(); g.ellipse(0, 0, 13, 13, 0, 0, TAU); g.fill();
+        g.restore();
+      }
+      // Dash cooldown ring under the feet: fills up while recharging, flashes when ready.
+      g.save(); g.translate(x, y + 2);
+      g.lineWidth = 3.5; g.lineCap = 'round';
+      if (this.dashCd > 0) {
+        g.strokeStyle = 'rgba(43,33,64,0.35)'; g.beginPath(); g.arc(0, 0, 19, 0, TAU); g.stroke();
+        g.strokeStyle = '#4cc9f0'; g.beginPath(); g.arc(0, 0, 19, -Math.PI / 2, -Math.PI / 2 + TAU * this.dashCharge); g.stroke();
+      } else if (this.readyFlash > 0) {
+        const k = this.readyFlash / 0.35;
+        g.globalAlpha = k; g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+        g.beginPath(); g.arc(0, 0, 19 + (1 - k) * 14, 0, TAU); g.stroke();
+      }
+      g.restore();
       g.save(); g.translate(x, y);
       g.fillStyle = 'rgba(40,30,70,0.3)'; g.beginPath(); g.ellipse(3, 6, 15, 11, 0, 0, TAU); g.fill();
-      g.rotate(a); g.scale(sq, 2 - sq);
+      const stretch = this.dashT > 0 ? 1.22 : 1; // lean into the dash
+      g.rotate(a); g.scale(sq * stretch, (2 - sq) / stretch);
       // Legs.
       const step = Math.sin(this.walk * 2.2) * Math.min(1, sp / 80) * 7;
       g.fillStyle = '#2b2d42';
@@ -278,6 +318,12 @@
       const m = game.map, pad = 70;
       if (this.x > m.pw + pad) this.x = -pad; if (this.x < -pad) this.x = m.pw + pad;
       if (this.y > m.ph + pad) this.y = -pad; if (this.y < -pad) this.y = m.ph + pad;
+    }
+    // Clearance (px) between a circle's edge and this car's body; negative when overlapping.
+    gap(e) {
+      const l = this.local(e.x, e.y);
+      const da = Math.max(0, Math.abs(l.along) - this.hl), dl = Math.max(0, Math.abs(l.lat) - this.hw);
+      return Math.hypot(da, dl) - e.r;
     }
     // Circle vs oriented box. Returns {nx, ny, depth} in world space or null.
     hitCircle(e) {

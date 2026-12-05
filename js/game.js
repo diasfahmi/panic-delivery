@@ -36,6 +36,10 @@
       this.crashes = 0; this.bumps = 0; this.carHits = 0; this.streak = 0; this.maxStreak = 0;
       this.pickupCd = 0; this.spawnT = 9; this.chatT = 3; this.lastTick = Math.ceil(LEVEL.time);
       this.thanks = []; this.endT = 0; this.won = false; this.firstPickup = false;
+      // V2 skill systems.
+      this.combo = 0; this.comboT = 0; this.maxCombo = 0;
+      this.nearMisses = 0; this.cleanDashes = 0; this.stuntPts = 0;
+      this.dash = { misses: 0, crashes: 0, evalT: 0 }; this.deniedT = 0;
       const avoid = [{ x: d.x, y: d.y, r: 260 }];
       for (let i = 0; i < LEVEL.peds; i++) {
         const s = map.randomTileOfType([PD.T.SIDEWALK], avoid);
@@ -157,11 +161,14 @@
 
       const hit = p.update(dt, PD.Input.axis(), PD.Input.hit('Space'), map);
       if (hit && hit.impact > 110) this.crash(hit.impact, 'wall');
+      this.dashEvents(dt);
 
       // Solid obstacles.
+      const NM = PD.TUNE.nearMiss, dashing = p.dashT > 0;
       for (const o of this.obstacles) {
         if (o.area) continue;
         o.update(dt, map);
+        this.nearMissCheck(o, PD.dist(p.x, p.y, o.x, o.y) - p.r - o.r, NM.obstaclePad, 'obstacle', dashing, dt);
         const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy), min = p.r + o.r;
         if (d >= min || d === 0) continue;
         const nx = dx / d, ny = dy / d, overlap = min - d;
@@ -194,6 +201,7 @@
       // Pedestrians.
       for (const n of this.peds) {
         n.update(dt);
+        this.nearMissCheck(n, PD.dist(p.x, p.y, n.x, n.y) - p.r - n.r, NM.pedPad, 'ped', dashing && n.state !== 'knocked', dt);
         const dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), min = p.r + n.r;
         if (d >= min || d === 0) continue;
         const nx = dx / d, ny = dy / d;
@@ -214,6 +222,7 @@
       // Cars.
       for (const c of this.cars) {
         c.update(dt, this);
+        this.nearMissCheck(c, c.gap(p), NM.carPad, 'car', p.speed >= NM.carMinSpeed || dashing, dt);
         const h = c.hitCircle(p);
         if (h) {
           p.x += h.nx * h.depth; p.y += h.ny * h.depth;
@@ -268,6 +277,14 @@
         const near = this.peds.filter((n) => n.state === 'walk' && PD.dist(n.x, n.y, p.x, p.y) < 180);
         if (near.length) PD.pick(near).speak(PD.pick(PD.IDLE_LINES));
       }
+      // Combo drains if you stop doing cool things.
+      if (this.combo > 0) {
+        this.comboT -= dt;
+        if (this.comboT <= 0) {
+          if (this.combo >= 3) fx.text(p.x, p.y - 60, `COMBO x${this.comboMult.toFixed(1)} ENDED`, '#c77dff', 16, 1.0);
+          this.combo = 0;
+        }
+      }
       for (const th of this.thanks) th.t -= dt;
       this.thanks = this.thanks.filter((th) => th.t > 0);
 
@@ -280,6 +297,80 @@
       this.updateCamera(dt);
       fx.update(dt);
       this.ui.update();
+    }
+
+    get comboMult() { const C = PD.TUNE.combo; return Math.min(C.maxMult, 1 + this.combo * C.step); }
+    get streakMult() { const S = PD.TUNE.streak; return 1 + Math.min(this.streak, S.max) * S.step; }
+
+    addCombo(n) {
+      this.combo += n; this.comboT = PD.TUNE.combo.window;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+    }
+
+    breakCombo() {
+      if (this.combo >= 2) {
+        this.fx.text(this.player.x, this.player.y - 74, 'COMBO BROKEN', '#ff4d6d', 17, 1.0);
+        PD.Sfx.comboBreak();
+      }
+      this.combo = 0; this.comboT = 0;
+    }
+
+    // Dash start / denied / recharged / clean-dash bonus.
+    dashEvents(dt) {
+      const p = this.player, ev = p.events, fx = this.fx;
+      this.deniedT = Math.max(0, this.deniedT - dt);
+      if (ev.dashed) {
+        PD.Sfx.dash(); fx.dust(p.x, p.y);
+        this.dash.misses = 0; this.dash.crashes = this.crashes; this.dash.evalT = 0;
+      }
+      if (ev.denied && this.deniedT <= 0) {
+        this.deniedT = 0.6; PD.Sfx.denied();
+        fx.text(p.x, p.y - 44, `DASH ${p.dashCd.toFixed(1)}s`, '#9aa0b5', 14, 0.6);
+      }
+      if (ev.ready) PD.Sfx.dashReady();
+      // Judge the dash shortly after it ends so near misses on the way out still count.
+      if (ev.dashEnded) this.dash.evalT = 0.35;
+      if (this.dash.evalT > 0) {
+        this.dash.evalT -= dt;
+        if (this.dash.evalT <= 0 && this.dash.misses > 0 && this.crashes === this.dash.crashes) {
+          this.addCombo(1);
+          const pts = Math.round(PD.TUNE.cleanDash.pointsPerMiss * this.dash.misses * this.comboMult);
+          this.score += pts; this.stuntPts += pts; this.cleanDashes++;
+          fx.text(p.x, p.y - 64, `CLEAN DASH +${pts}`, '#4cc9f0', 18, 1.1);
+          PD.Sfx.cleanDash();
+        }
+      }
+    }
+
+    // A near miss is a CLEAN PASS: you enter the danger zone around something while moving
+    // fast enough, then leave it without crashing into anything. Touching it cancels the reward.
+    nearMissCheck(e, gap, pad, kind, eligible, dt) {
+      const NM = PD.TUNE.nearMiss;
+      e.nmCd = Math.max(0, (e.nmCd || 0) - dt);
+      if (gap < 0) { e.nmPending = false; return; } // contact: no reward
+      if (gap < pad) {
+        if (!e.nmPending && eligible && e.nmCd <= 0) {
+          e.nmPending = true; e.nmCrash = this.crashes; e.nmDash = this.player.dashT > 0;
+        }
+        return;
+      }
+      if (!e.nmPending) return;
+      e.nmPending = false; e.nmCd = NM.perTargetCooldown;
+      if (this.crashes !== e.nmCrash || this.state !== 'playing') return;
+      this.awardNearMiss(e, kind, e.nmDash);
+    }
+
+    awardNearMiss(e, kind, dashed) {
+      const p = this.player, fx = this.fx, NM = PD.TUNE.nearMiss;
+      this.addCombo(1);
+      const pts = Math.round(NM.points[kind] * (dashed ? NM.dashMult : 1) * this.comboMult);
+      this.score += pts; this.stuntPts += pts; this.nearMisses++;
+      if (dashed) this.dash.misses++;
+      const label = kind === 'car' ? PD.pick(['NEAR MISS!', 'TOO CLOSE!', 'HOLY HONK!']) : dashed ? PD.pick(['THREADED IT!', 'WHOOSH!', 'SLICK!']) : 'CLOSE CALL!';
+      fx.text(p.x, p.y - 46, `${label} +${pts}`, kind === 'car' ? '#ffbe0b' : '#9bf6ff', 17 + Math.min(this.combo, 8), 1.0);
+      fx.burst(p.x, p.y, 6, ['#ffffff', '#9bf6ff'], 160, { size: 4, life: 0.4 });
+      PD.Sfx.nearMiss(this.combo);
+      if (kind === 'ped' && e.speak && e.sayT <= 0 && Math.random() < 0.6) e.speak(PD.pick(['Whoa!', 'Eek!', 'Was that a person?!', 'My hair!']), 1.1);
     }
 
     updateCamera(dt) {
@@ -320,8 +411,10 @@
       const h = Math.max(0, pkg.health);
       const age = this.t - pkg.pickedAt;
       const speedBonus = Math.max(0, Math.round(120 - age * 2.5));
-      const mult = 1 + Math.min(this.streak, 4) * 0.25;
-      const pts = Math.round((100 + h * 1.5 + speedBonus) * mult);
+      const mult = this.streakMult;
+      this.addCombo(PD.TUNE.combo.deliveryGain);
+      const cmult = this.comboMult;
+      const pts = Math.round((100 + h * 1.5 + speedBonus) * mult * cmult);
       this.score += pts; this.delivered++; this.streak++;
       this.maxStreak = Math.max(this.maxStreak, this.streak);
       const z = pkg.dest.zone;
@@ -331,6 +424,7 @@
       fx.text(z.x, z.y - 40, `+${pts}`, '#ffe066', 32, 1.5);
       fx.text(z.x, z.y - 14, verdict, h > 60 ? '#06d6a0' : '#ff8fa3', 18, 1.5);
       if (mult > 1) fx.text(z.x, z.y - 66, `x${mult.toFixed(2)} STREAK`, '#4cc9f0', 16, 1.4);
+      if (cmult > 1) fx.text(z.x, z.y - 86, `x${cmult.toFixed(1)} COMBO`, '#c77dff', 16, 1.4);
       fx.shake(4);
       this.thanks.push({ x: z.x, y: z.y - 20, str: PD.pick(quotes), t: 2.2 });
       PD.Sfx.deliver();
@@ -344,6 +438,7 @@
       if (p.hitCd > 0) return;
       p.hitCd = 0.35; p.squash = 0.4;
       this.crashes++;
+      this.breakCombo();
       const dmg = PD.clamp((power - 90) * 0.17, 3, 48);
       const mag = PD.clamp(power / 28, 3, 16);
       fx.shake(mag); fx.stars(p.x, p.y - 10); fx.dust(p.x, p.y);
@@ -403,6 +498,7 @@
         won, score: s, timeBonus, stars, rank, newBest, best: this.best,
         delivered: this.delivered, goal: LEVEL.goal, destroyed: this.destroyed, crashes: this.crashes,
         bumps: this.bumps, carHits: this.carHits, maxStreak: this.maxStreak,
+        nearMisses: this.nearMisses, cleanDashes: this.cleanDashes, maxCombo: this.maxCombo, stuntPts: this.stuntPts,
       };
       this.state = 'ending'; this.endT = 1.6;
       if (won) { PD.Sfx.win(); for (let i = 0; i < 4; i++) this.fx.confetti(this.player.x + PD.rand(-120, 120), this.player.y + PD.rand(-80, 80)); }

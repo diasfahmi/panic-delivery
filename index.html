@@ -17,6 +17,8 @@
         <div class="card timer" id="hud-timer-card"><small>SHIFT ENDS IN</small><strong id="hud-timer">2:30</strong></div>
         <div class="card goal"><small>DELIVERED</small><strong id="hud-goal">0 / 8</strong><div id="hud-pips"></div></div>
       </div>
+      <div id="hud-combo" class="hidden"><strong id="hud-combo-mult">x1.0</strong><span>COMBO <b id="hud-combo-n">0</b></span><div class="combo-bar"><div id="hud-combo-bar"></div></div></div>
+      <div id="hud-dash"><kbd class="wide">SPACE</kbd><div class="dash-bar"><div id="hud-dash-fill"></div></div><span id="hud-dash-label">DASH</span></div>
       <div id="hud-ticker"></div>
       <div id="hud-packages"></div>
       <div id="hud-hint" class="hidden"></div>
@@ -35,7 +37,7 @@
         <p class="tagline">You are the worst courier in town. Deliver anyway.</p>
         <div class="howto">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Run around in a panic</span></div>
-          <div><kbd class="wide">SPACE</kbd><span>Dash (fast, very crashy)</span></div>
+          <div><kbd class="wide">SPACE</kbd><span>Dash (2s cooldown). Skim past cars &amp; people for <b>NEAR MISS</b> combos</span></div>
           <div><i class="dot depot"></i><span>Grab up to 3 packages at the purple <b>DEPOT</b></span></div>
           <div><i class="dot dest"></i><span>Run to the colored door markers to deliver</span></div>
           <div><i class="dot boom"></i><span>Crashes damage packages. Bananas are a war crime.</span></div>
@@ -76,6 +78,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/tuning.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/map.js"></script>
   <script src="js/fx.js"></script>

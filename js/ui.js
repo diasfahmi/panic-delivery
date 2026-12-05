@@ -11,6 +11,8 @@
         goal: $('hud-goal'), pips: $('hud-pips'), pkgs: $('hud-packages'), ticker: $('hud-ticker'), hint: $('hud-hint'),
         start: $('screen-start'), pause: $('screen-pause'), results: $('screen-results'), banner: $('end-banner'),
         mute: $('btn-mute'),
+        combo: $('hud-combo'), comboMult: $('hud-combo-mult'), comboN: $('hud-combo-n'), comboBar: $('hud-combo-bar'),
+        dash: $('hud-dash'), dashFill: $('hud-dash-fill'), dashLabel: $('hud-dash-label'),
       };
       $('btn-start').addEventListener('click', () => { PD.Sfx.click(); game.start(); });
       $('btn-restart').addEventListener('click', () => { PD.Sfx.click(); game.start(); });
@@ -22,7 +24,7 @@
     },
 
     reset() {
-      this.lastPkgSig = ''; this.lastScore = -1; this.lastTime = -1; this.lastGoal = -1;
+      this.lastPkgSig = ''; this.lastScore = -1; this.lastTime = -1; this.lastGoal = -1; this.lastCombo = -1; this.lastDashReady = null;
       this.el.pips.innerHTML = Array.from({ length: PD.LEVEL.goal }, () => '<i></i>').join('');
       this.el.ticker.classList.remove('show');
     },
@@ -61,8 +63,23 @@
       if (force || g.score !== this.lastScore) {
         this.lastScore = g.score;
         e.score.textContent = g.score;
-        const mult = 1 + Math.min(g.streak, 4) * 0.25;
-        e.streak.textContent = g.streak > 0 ? `next x${mult.toFixed(2)}` : '';
+        e.streak.textContent = g.streak > 0 ? `streak x${g.streakMult.toFixed(2)}` : '';
+      }
+      // Combo meter (drains) and dash meter (recharges): cheap style writes every frame.
+      if (g.combo > 0) {
+        if (this.lastCombo !== g.combo) {
+          this.lastCombo = g.combo;
+          e.comboMult.textContent = `x${g.comboMult.toFixed(1)}`; e.comboN.textContent = g.combo;
+          e.combo.classList.remove('hidden', 'bump'); void e.combo.offsetWidth; e.combo.classList.add('bump');
+        }
+        e.comboBar.style.width = `${(g.comboT / PD.TUNE.combo.window) * 100}%`;
+      } else if (this.lastCombo !== 0) { this.lastCombo = 0; e.combo.classList.add('hidden'); }
+      const ready = p.dashReady;
+      e.dashFill.style.width = `${Math.round(PD.clamp(p.dashCharge, 0, 1) * 100)}%`;
+      if (ready !== this.lastDashReady) {
+        this.lastDashReady = ready;
+        e.dash.classList.toggle('ready', ready);
+        e.dashLabel.textContent = ready ? 'DASH READY' : 'RECHARGING';
       }
       const sec = Math.ceil(g.time);
       if (force || sec !== this.lastTime) {
@@ -110,6 +127,9 @@
         ['Packages delivered', `${r.delivered} / ${r.goal}`],
         ['Time bonus', r.won ? `+${r.timeBonus}` : '—'],
         ['Longest streak', r.maxStreak],
+        ['Near misses', r.nearMisses],
+        ['Clean dashes', r.cleanDashes],
+        ['Best combo', r.maxCombo ? `${r.maxCombo} (stunts +${r.stuntPts})` : '—'],
         ['Things you crashed into', r.crashes],
         ['Pedestrians bonked', r.bumps],
         ['Times hit by a car', r.carHits],
@@ -121,6 +141,7 @@
       if (r.bumps >= 3) notes.push('Several pedestrians have filed complaints.');
       if (r.destroyed) notes.push(`${r.destroyed} package(s) are now "abstract art".`);
       if (!r.crashes) notes.push('Zero crashes? Are you sure you work here?');
+      if (r.nearMisses >= 10) notes.push('Witnesses describe you as "a blur with a box".');
       $('res-note').textContent = notes[0] || 'Manager says: "Could be worse. Has been worse."';
       $('start-best').textContent = `Best score: ${r.best}`;
     },
