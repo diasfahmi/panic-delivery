@@ -34,11 +34,12 @@ export function drawCityMap(plan, px = 640) {
   return cv;
 }
 
-export function drawMapFrame(ctx, base, plan, bike) {
+export function drawMapFrame(ctx, base, plan, bike, marks = []) {
   const W = ctx.canvas.width;
   ctx.clearRect(0, 0, W, W);
   ctx.drawImage(base, 0, 0, W, W);
   const s = W / plan.SIZE, x = bike.x * s, y = bike.z * s;
+  for (const m of marks) pin(ctx, m.x * s, m.z * s, m.color, m.label, W / 64, m.tracked);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-bike.heading + Math.PI); // heading 0 = +z = down on the map
@@ -47,4 +48,49 @@ export function drawMapFrame(ctx, base, plan, bike) {
   ctx.stroke(); ctx.fill();
   ctx.restore();
   ctx.beginPath(); ctx.arc(x, y, W / 28, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,77,109,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+/** A map pin: coloured circle with a 1-2 character label. */
+function pin(ctx, x, y, color, label, r, big) {
+  const R = big ? r * 1.35 : r;
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = Math.max(2, R / 4); ctx.strokeStyle = '#2b2140'; ctx.stroke();
+  if (label) {
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.round(R * 1.1)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 1);
+  }
+}
+
+/**
+ * Round, heading-up minimap around the bike. marks: [{ x, z, color, label, tracked }]. Marks outside
+ * the view are pinned to the rim, pointing the way.
+ */
+export function drawMinimap(ctx, base, plan, bike, marks = [], metres = 70) {
+  const W = ctx.canvas.width, C = W / 2, R = C - 3, s = R / metres, ms = base.width / plan.SIZE;
+  ctx.clearRect(0, 0, W, W);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#83b56d'; ctx.fillRect(0, 0, W, W);
+  ctx.translate(C, C);
+  ctx.rotate(bike.heading - Math.PI);
+  ctx.drawImage(base, -bike.x * s, -bike.z * s, plan.SIZE * s, plan.SIZE * s);
+  ctx.restore();
+  const cos = Math.cos(bike.heading - Math.PI), sin = Math.sin(bike.heading - Math.PI);
+  for (const m of marks) {
+    const dx = (m.x - bike.x) * s, dz = (m.z - bike.z) * s;
+    let px = dx * cos - dz * sin, py = dx * sin + dz * cos;
+    const d = Math.hypot(px, py), edge = R - W * 0.07;
+    if (d > edge) { px *= edge / d; py *= edge / d; }
+    pin(ctx, C + px, C + py, m.color, m.label, W * (m.tracked ? 0.055 : 0.042), false);
+  }
+  // Player arrow (always up).
+  ctx.save(); ctx.translate(C, C);
+  ctx.fillStyle = '#ff4d6d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -W * 0.07); ctx.lineTo(W * 0.05, W * 0.05); ctx.lineTo(0, W * 0.025); ctx.lineTo(-W * 0.05, W * 0.05); ctx.closePath();
+  ctx.stroke(); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#2b2140'; ctx.stroke();
+  // North ("U" for utara) on the rim: world -z through the same rotation.
+  const nX = C + sin * (R - W * 0.06), nY = C - cos * (R - W * 0.06);
+  ctx.fillStyle = '#2b2140'; ctx.font = `900 ${Math.round(W * 0.08)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('U', nX, nY);
 }

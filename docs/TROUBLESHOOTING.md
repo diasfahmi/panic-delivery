@@ -35,6 +35,14 @@ The upload failed (network, timeout, or Supabase down or paused). The run is que
 
 **Page is blank when opened from disk.** The 3D game needs a web server. Run `npm run dev` or `npm run preview`.
 
+### Reset the 3D wallet and rating
+
+They are saved in this browser only. To start over, open the browser console on the game page and run `localStorage.removeItem('pd3-profile')`, then reload. Settings are under a separate key (`pd3-settings`).
+
+### "Berhenti dulu, Mas!" when pressing E
+
+You have to (nearly) stop to pick up or hand over a package. Brake first, then press `E` (or AKSI).
+
 ## Build and deploy
 
 **`build: SUPABASE_ANON_KEY is a SECRET/service_role key`.**

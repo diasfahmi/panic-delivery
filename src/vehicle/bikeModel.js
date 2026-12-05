@@ -69,8 +69,30 @@ export function createBikeModel() {
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; blob.renderOrder = 1;
   root.add(blob);
 
+  // Cargo stacked on top of the courier box (rebuilt only when the load changes).
+  const cargo = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  cargo.castShadow = true;
+  pitch.add(cargo);
+  const CARGO_SIZE = {
+    regular: [0.5, 0.34, 0.45], fragile: [0.44, 0.34, 0.4], heavy: [0.62, 0.38, 0.5], oversized: [0.95, 0.8, 0.85], cod: [0.44, 0.3, 0.4], special: [0.5, 0.42, 0.5],
+  };
+
   return {
-    root, blob,
+    root, blob, cargo,
+    /** Show the packages on board: [{ type, hex }]. */
+    setCargo(items) {
+      const M = new MeshBuilder();
+      let top = y + 1.32;
+      items.forEach((it, i) => {
+        const [sx, sy, sz] = CARGO_SIZE[it.type] || CARGO_SIZE.regular;
+        const ox = (i % 2 ? 0.04 : -0.04), rot = (i % 2 ? 0.12 : -0.08);
+        M.box(ox, top, -0.86, sx, sy, sz, it.hex, rot);
+        M.box(ox, top + sy * 0.45, -0.86, sx + 0.02, sy * 0.12, sz * 0.25, it.type === 'fragile' ? 0xffffff : 0xc8955a, rot); // tape
+        top += sy;
+      });
+      cargo.geometry.dispose();
+      cargo.geometry = items.length ? M.build() : new THREE.BufferGeometry();
+    },
     /** Copy simulation state (already interpolated) onto the model. */
     sync(s, groundY = 0) {
       root.position.set(s.x, groundY + s.y, s.z);

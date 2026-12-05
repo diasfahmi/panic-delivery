@@ -5,7 +5,7 @@ export const ID = {
   start: 'MULAI NARIK',
   startHint: 'Ketuk atau tekan Enter',
   classic: 'Main versi klasik (2D)',
-  prototype: 'Fase 1: keliling kota dulu. Order paket datang di fase berikutnya!',
+  prototype: 'Ambil order di papan, jemput paket di loket, antar ke seluruh Kota Santara!',
   pauseTitle: 'ISTIRAHAT DULU',
   pauseSub: 'Ngopi bentar, paketnya nggak ke mana-mana.',
   resume: 'Lanjut',
@@ -31,7 +31,7 @@ export const ID = {
     ['W / ↑', 'Gas'], ['S / ↓', 'Rem / mundur'], ['A D / ← →', 'Belok'], ['Spasi', 'Rem tangan / ngedrift'],
     ['Shift', 'Ngebut (boost)'], ['H', 'Klakson'], ['E', 'Interaksi'], ['M', 'Peta'], ['Esc', 'Jeda'],
   ],
-  helpTouch: 'Geser kiri-kanan di sisi kiri untuk belok. Tombol GAS, REM, NGEBUT di kanan.',
+  helpTouch: 'Geser kiri-kanan di sisi kiri untuk belok. Tombol GAS, REM, NGEBUT di kanan. AKSI buat ambil order dan serahkan paket.',
   touchBtn: { gas: 'GAS', rem: 'REM', boost: 'NGEBUT', drift: 'DRIFT', horn: 'TIN!', act: 'AKSI', map: 'PETA' },
   areaLines: {
     hub: ['Tempat paket ngumpul. Dan kurir ngopi.'],
@@ -42,8 +42,31 @@ export const ID = {
     road: ['Jalan raya. Hati-hati, Mas!'],
   },
   interactNothing: ['Nggak ada apa-apa di sini, Mas.', 'Mau ngapain, Mas?'],
-  boardSoon: 'Papan order masih kosong. Tunggu Fase 2 ya, Mas!',
-  boardPrompt: 'E: lihat papan order',
+  helpKeysExtra: [['Tab', 'Ganti paket yang dituju'], ['1 2 3 4', 'Pilih order / jawaban']],
+  // ---- delivery
+  prompt: {
+    board: 'buka papan order', pickup: 'ambil paket', drop: 'serahkan paket ke {name}', key: 'E', touch: 'AKSI',
+  },
+  objective: {
+    board: 'Ambil order di Papan Order, Hub',
+    pickup: 'Jemput paket di Loket Paket, Hub',
+    drop: 'Antar ke {title}',
+    many: '{n} paket di motor. Tab = ganti tujuan',
+  },
+  board: {
+    title: 'PAPAN ORDER', sub: 'Muatan motor: {used}/{max} slot. Waktu mulai jalan pas paket diambil.',
+    accept: 'Ambil', full: 'Muatan penuh', close: 'Tutup (Esc)', slots: '{n} slot', time: 'Waktu', pay: 'Ongkir', dist: 'Jarak', cod: 'Tagih', customer: 'Penerima',
+  },
+  dialog: { cancel: 'Nanti dulu (Esc)', moodPrefix: '' },
+  result: {
+    ok: 'TERKIRIM!', refused: 'DITOLAK!', total: 'Total', wallet: 'Dompet: {money} · Rating rata-rata {rating}', next: 'Lanjut narik',
+  },
+  toast: {
+    accepted: 'Order diambil! Jemput paketnya di loket.', picked: '{n} paket naik motor. Gas!', noJobs: 'Belum ada paket. Cek papan order dulu.',
+    timeLow: 'Waktunya tinggal 15 detik!', late: 'Telat! Ongkirnya mulai kepotong...', full: 'Muatan penuh, Mas!',
+    broken: 'Paketnya hancur!', target: 'Tujuan: {title}', slowDown: 'Berhenti dulu, Mas!',
+  },
+  damageLines: { fragile: ['Krek! Ada yang retak...', 'Duh, bunyi kaca!'], default: ['Kardusnya penyok!', 'Paketnya kebanting!'] },
   crashLines: ['Aduh!', 'Waduh!', 'Astaga!', 'Eh, eh, eh!', 'Maaf, Pak!', 'Nggak liat!'],
   bumpLines: ['Polisi tidurnya galak!', 'Pantat sakit!', 'Pelan-pelan, Mas!'],
 };

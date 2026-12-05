@@ -265,7 +265,17 @@ export function buildCityMeshes(plan) {
         rbox(B, p, 0, 1.1, 0, 2.4, 1.4, 0.1, 0x6b4423);
         const r = p.rot || 0, fx = Math.sin(r), fz = Math.cos(r);
         signs.add(p.label, p.x + fx * 0.06, 2.2, p.z + fz * 0.06, fx, fz, 2.2, { bg: '#ffbe0b', fg: '#2b2140' });
-        signs.add('TUNGGU FASE 2', p.x + fx * 0.06, 1.55, p.z + fz * 0.06, fx, fz, 2.0, { bg: '#fff7e8', fg: '#2b2140' });
+        signs.add('ORDER MASUK!', p.x + fx * 0.06, 1.55, p.z + fz * 0.06, fx, fz, 2.0, { bg: '#fff7e8', fg: '#2b2140' });
+        break;
+      }
+      case 'counter': { // parcel pickup counter with a little stack of boxes and a sign
+        const cx = (p.minX + p.maxX) / 2, cz = (p.minZ + p.maxZ) / 2, w = p.maxX - p.minX, d = p.maxZ - p.minZ;
+        B.box(cx, 0, cz, w, 1.05, d, 0x6c4ab6);
+        B.box(cx, 1.05, cz, w + 0.1, 0.08, d + 0.1, 0xfff7e8);
+        B.box(cx - 1.1, 1.13, cz, 0.7, 0.5, 0.6, 0xd39a5b); B.box(cx - 1.05, 1.63, cz, 0.5, 0.35, 0.45, 0xc8955a);
+        B.box(cx + 1.2, 1.13, cz, 0.5, 0.4, 0.5, 0xff4d6d);
+        for (const s of [-1, 1]) B.box(cx + s * (w / 2 - 0.1), 1.13, p.minZ + 0.1, 0.1, 2.1, 0.1, 0x2b2140);
+        signs.add(p.label, cx, 2.75, p.maxZ - 0.9, 0, 1, 3.4, { bg: '#ffbe0b', fg: '#2b2140' });
         break;
       }
       case 'fence': {

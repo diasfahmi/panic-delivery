@@ -17,7 +17,10 @@ if (!only) {
   results.push(['unit', run('unit tests', ['--test', 'tests/unit/'])]);
   const built = run('build', ['scripts/build.mjs']);
   results.push(['build', built]);
-  if (built) results.push(['e2e 3D', run('3D end-to-end', ['tests/e2e/drive.test.cjs'])]);
+  if (built) {
+    results.push(['e2e 3D drive', run('3D end-to-end: driving', ['tests/e2e/drive.test.cjs'])]);
+    results.push(['e2e 3D delivery', run('3D end-to-end: deliveries', ['tests/e2e/delivery.test.cjs'])]);
+  }
 }
 if (!only || only === 'classic') {
   const dir = path.join(__dirname, 'classic');

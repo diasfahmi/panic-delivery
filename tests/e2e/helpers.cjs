@@ -25,12 +25,15 @@ async function launch() {
 async function openPage(browser, url, { viewport = { width: 1280, height: 720 }, mobile = false, init } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, deviceScaleFactor: mobile ? 2 : 1 });
   const page = await ctx.newPage();
+  // Software WebGL is CPU-heavy: under load (e.g. right after a build) a load can take a while.
+  page.setDefaultNavigationTimeout(60000);
+  page.setDefaultTimeout(60000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (init) await page.addInitScript(init);
-  await page.goto(url);
-  await page.waitForFunction(() => window.PD3 && PD3.game && PD3.game.ready, null, { timeout: 30000 });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.PD3 && PD3.game && PD3.game.ready, null, { timeout: 60000 });
   return { ctx, page, errors };
 }
 

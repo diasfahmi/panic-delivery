@@ -273,6 +273,12 @@ export function buildCity(seed = 7) {
   for (let i = 0; i < 8; i++) prop({ kind: 'parkedBike', x: 37 * TILE + i * 1.6, z: 44 * TILE + 1.4, rot: 0, color: 0xff8c42, courier: true }, 0.55, 1.2);
   for (let i = 0; i < 5; i++) prop({ kind: 'crates', x: 37 * TILE + 2 + i * 6, z: 39 * TILE + 1.2, n: R.int(2, 5) }, 0.9, 1.6);
   prop({ kind: 'board', x: 34 * TILE + 2.2, z: 40 * TILE, rot: Math.PI / 2, label: 'PAPAN ORDER' }, 0.6, 2.4);
+  // Parcel counter (loket) against the warehouse front: accepted packages are picked up here.
+  const counter = { minX: 36 * TILE + 0.5, maxX: 37 * TILE + 0.5, minZ: 39 * TILE, maxZ: 39 * TILE + 1.1 };
+  collider(counter, 1.1, 'counter');
+  plan.props.push({ kind: 'counter', ...counter, label: 'LOKET PAKET' });
+  plan.pickup = { x: (counter.minX + counter.maxX) / 2, z: counter.maxZ + 2.4 };
+  plan.board = { x: 34 * TILE + 2.2, z: 40 * TILE };
   plan.spawn = { x: 41 * TILE, z: 41.6 * TILE, heading: -Math.PI / 2 };
 
   // ------------------------------------------------------------------ PERUMAHAN GRIYA ASRI (SE)

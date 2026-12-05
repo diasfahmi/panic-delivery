@@ -87,7 +87,9 @@ const { check, summary } = checker('drive.test (3D)');
     await ev(() => { const b = PD3.game.plan.props.find((p) => p.kind === 'board'); PD3.debug.teleport(b.x + 2.5, b.z, -Math.PI / 2); });
     check(await until(page, () => !document.getElementById('hud-prompt').classList.contains('hidden')), 'prompt appears near the order board');
     await page.keyboard.press('KeyE');
-    check(await until(page, () => (PD3.game.counts['interact:board'] || 0) > 0), 'E interacts with the board');
+    check(await until(page, () => PD3.game.state === 'board' && (PD3.game.counts['board:open'] || 0) > 0), 'E opens the order board');
+    await page.keyboard.press('Escape');
+    check(await until(page, () => PD3.game.state === 'playing'), 'Esc closes the board');
 
     // ---- pause freezes the simulation
     await ev(() => PD3.debug.drive({ throttle: 1 }));

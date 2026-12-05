@@ -16,6 +16,12 @@
       <div id="hud-area"></div>
       <div id="hud-toast"></div>
       <div id="hud-prompt" class="hidden"></div>
+      <div id="hud-wallet"><span class="money" id="hud-money">Rp 0</span><span class="rating" id="hud-rating"></span></div>
+      <div id="hud-jobs">
+        <div id="hud-objective"></div>
+        <ol id="hud-tracker"></ol>
+      </div>
+      <canvas id="hud-minimap" width="180" height="180" aria-label="Peta mini"></canvas>
       <div class="hud-speed">
         <div class="speed-num"><strong id="hud-kmh">0</strong><small>km/j</small></div>
         <div class="boost-bar" title="Ngebut (Shift)"><div id="hud-boost"></div><span>NGEBUT</span></div>
@@ -67,6 +73,35 @@
         <h2 id="map-title"></h2>
         <canvas id="map-canvas" width="640" height="640"></canvas>
         <button id="btn-map-close" class="ghost-btn" type="button"></button>
+      </div>
+    </section>
+
+    <section id="scr-board" class="screen hidden">
+      <div class="panel wide">
+        <h2 id="board-title"></h2>
+        <p class="tagline" id="board-sub"></p>
+        <div id="board-cards"></div>
+        <button id="btn-board-close" class="ghost-btn" type="button"></button>
+      </div>
+    </section>
+
+    <section id="scr-dialog" class="screen hidden dialog-screen">
+      <div class="panel dialog-panel">
+        <div class="who"><b id="dlg-name"></b><span id="dlg-mood"></span></div>
+        <p class="bubble" id="dlg-line"></p>
+        <div id="dlg-choices"></div>
+        <button id="btn-dlg-cancel" class="ghost-btn" type="button"></button>
+      </div>
+    </section>
+
+    <section id="scr-result" class="screen hidden">
+      <div class="panel slim">
+        <h2 id="res-title"></h2>
+        <div class="stars" id="res-stars"></div>
+        <p class="bubble small-bubble" id="res-reply"></p>
+        <table id="res-lines"></table>
+        <p id="res-wallet" class="wallet-line"></p>
+        <button id="btn-res-continue" class="big-btn small-big" type="button"></button>
       </div>
     </section>
 

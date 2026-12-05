@@ -1,6 +1,5 @@
 import './style.css';
 import { Game } from './game.js';
-import { stepBike } from './vehicle/motorbike.js';
 
 // Public backend config, embedded at build time (see vite.config.js). Used from Phase 5.
 export const CONFIG = typeof __PD_CONFIG__ !== 'undefined' ? __PD_CONFIG__ : { supabaseUrl: '', supabaseAnonKey: '' };
@@ -19,26 +18,31 @@ function boot() {
 
   // Debug / test hooks. Harmless in a single-player game; used by the automated tests.
   window.PD3 = {
-    version: '3.0.0-alpha.1',
+    version: '3.0.0-alpha.2',
     game,
     debug: {
       drive(state) { game.input.override = state; },
       release() { game.input.override = null; },
       teleport(x, z, heading = game.bike.heading) {
-        Object.assign(game.bike, { x, z, heading, vx: 0, vz: 0, y: 0, vy: 0, stun: 0 });
+        Object.assign(game.bike, { x, z, heading, vx: 0, vz: 0, y: 0, vy: 0, stun: 0, speed: 0, forward: 0, lateral: 0 });
         game.prev = { ...game.bike }; game.chase.snap({ ...game.bike, gy: 0 });
       },
       /** Run the simulation synchronously (deterministic, independent of frame rate). */
       step(seconds, input = {}) {
         const n = Math.round(seconds * 60), ev = [];
-        for (let i = 0; i < n; i++) {
-          const e = stepBike(game.bike, input, 1 / 60, game.world);
-          e.forEach((x) => game.onEvent(x));
-          ev.push(...e.map((x) => x.type));
-        }
+        for (let i = 0; i < n; i++) ev.push(...game.simStep(1 / 60, input));
         game.prev = { ...game.bike };
         return ev;
       },
+      /** Delivery state, as plain data. */
+      jobs: () => ({
+        offers: game.jobs.offers.map((o) => ({ id: o.id, type: o.type, title: o.address.title, area: o.address.areaName, pay: o.pay, timeLimit: o.timeLimit, cod: o.cod })),
+        active: game.jobs.active.map((j) => ({ id: j.id, type: j.type, state: j.state, title: j.address.title, stand: j.address.stand, remaining: j.remaining, condition: j.condition, cod: j.cod, personality: j.personality })),
+        target: (({ kind, x, z }) => ({ kind, x, z }))(game.jobs.target()),
+        slots: game.jobs.usedSlots(), profile: { ...game.profile }, tune: { maxSpeed: game.bike.tune.maxSpeed, radius: game.bike.tune.radius },
+      }),
+      /** Replace the board with offers of the given types (tests). */
+      offers(types, seed = 5) { game.newJobs(seed); game.jobs.offers = types.map((t) => game.jobs.makeOffer(t)); },
       bike: () => ({ ...game.bike, tune: undefined }),
       stats: () => ({ fps: game.frames.fps, calls: game.gfx.renderer.info.render.calls, triangles: game.gfx.renderer.info.render.triangles, quality: game.gfx.quality, cityTriangles: game.cityTriangles }),
       /** Average brightness + variance of the rendered frame (detects a blank canvas). */

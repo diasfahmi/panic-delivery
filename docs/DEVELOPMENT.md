@@ -30,18 +30,26 @@ The 3D game must be served over HTTP; `file://` no longer works for it.
 ```
 index.html              3D page: canvas, HUD, menus, touch controls markup
 src/main.js             Boot: WebGL check, creates the Game, exposes window.PD3 (debug hooks for tests)
-src/game.js             Orchestrator: fixed 60 Hz simulation step, events → sound/shake/toasts, render, UI state
+src/game.js             Orchestrator: fixed 60 Hz simulation step, events → sound/shake/toasts, render, UI state,
+                        delivery flow (board → pickup → dialogue → result)
 src/style.css           3D UI styles
-src/core/               math (rng, damp, angles), input (keyboard + touch → one state), settings (localStorage), i18n (Indonesian strings)
+src/core/               math (rng, damp, angles), input (keyboard + touch → one state), settings + profile (localStorage),
+                        i18n (Indonesian strings)
 src/world/              PURE simulation, no Three.js:
   cityPlan.js           Kota Santara generator: 64×64 tile grid (4 m tiles), 5 areas, roads, buildings, bumps, potholes
   collision.js          Box colliders in a spatial grid: circle push-out, line-of-sight checks
   world.js              Builds the world queries (ground, surface, area) from the plan
+  addresses.js          Delivery addresses in 4 areas: stand point, door, title ("Gang Mawar No. 3"), hint
+src/delivery/           PURE simulation, no Three.js:
+  packages.js           The 6 package types (slots, pay, time, damage, handling) + cargoTune() + DAMAGE_TUNE
+  jobs.js               JobSystem: board offers, accept, pickup, timers, damage, handoff, pay + rating (JOB_TUNE)
+  dialogue.js           Customers, personalities, Indonesian lines, replies, COD change
 src/vehicle/            motorbike.js (arcade physics + BIKE_TUNE), bikeModel.js (Three.js scooter + rider)
-src/render/             scene + quality presets, chunked merged city meshes, sign texture atlas, chase camera
+src/render/             scene + quality presets, chunked merged city meshes, sign texture atlas, chase camera,
+                        markers (target beacon, guide arrow, customer at the door)
 src/audio/              AudioManager (buses master/music/sfx/env, spatial, voice limiting), synthesized SFX,
                         engine sound, area ambience, music sequencer
-src/ui/                 Menus/HUD (ui.js), touch controls, map view
+src/ui/                 Menus/HUD/board/dialogue/result (ui.js), touch controls, city map + minimap
 classic/                The 2D game, unchanged (classic <script> tags, global PD namespace, runs from file://)
 scripts/build.mjs       vite build → dist/, then copies classic/ to dist/classic/ and writes its config.js
 scripts/env.mjs         Reads .env / env vars; refuses secret or service_role keys
@@ -53,9 +61,11 @@ tests/                  See below
 
 ### Rules of thumb (3D)
 
-- `src/world` and `src/vehicle/motorbike.js` must stay free of Three.js and the DOM. That keeps them unit-testable in Node.
+- `src/world`, `src/delivery` and `src/vehicle/motorbike.js` must stay free of Three.js and the DOM. That keeps them unit-testable in Node.
 - Coordinates: X = east, Z = south, Y = up, in metres. Heading `h`: forward = `(sin h, cos h)`.
 - Driving numbers live in `BIKE_TUNE` in [src/vehicle/motorbike.js](../src/vehicle/motorbike.js). City layout lives in [src/world/cityPlan.js](../src/world/cityPlan.js).
+- Delivery balance: timers and pay in `JOB_TUNE` ([src/delivery/jobs.js](../src/delivery/jobs.js)); package behaviour in `PACKAGE_TYPES` and `DAMAGE_TUNE` ([src/delivery/packages.js](../src/delivery/packages.js)). A unit test checks that every address can still be reached on time, so run `npm run test:unit` after changing them.
+- Customer lines live in [src/delivery/dialogue.js](../src/delivery/dialogue.js). Keep them casual Indonesian; tests check that every personality has lines for every situation.
 - Player-facing text goes in [src/core/i18n.js](../src/core/i18n.js), not inline.
 - Sounds are played only through `AudioManager.play(name, opts)`. Recipes are in `src/audio/sfx.js`. The voice limiter prevents sound spam.
 - Rendering budget: the city is merged into 64 m chunks, about 30 draw calls. Avoid adding per-object meshes; add geometry to the builders instead.
@@ -80,11 +90,13 @@ npm run test:live      # LIVE Supabase security test (creates 2 "TestBot" users,
 | `unit/physics.test.mjs` | Top speed, boost drain/refill, braking/reverse, coasting, steering direction, drift, hard vs gentle wall hits, bumps, potholes, grass, no NaN under random input |
 | `unit/collision.test.mjs` | Push-out, overlaps, line-of-sight |
 | `unit/audio.test.mjs` | Voice limiter (retrigger interval, per-sound cap, global cap) |
-| `e2e/drive.test.cjs` | 3D page renders, keyboard driving, drift, boost, horn, crash, bump, camera stays out of walls, area banners, pause, map, settings persist, touch controls (real multi-touch), 44 px buttons, portrait hint, `/classic/` works, no console errors |
+| `unit/delivery.test.mjs` | Addresses in every area and reachable (also with an oversized load), every trip achievable on time, the 6 package types (handling, damage), board/accept/slots, timers, pay and rating rules, COD change, personalities, dialogue text, profile |
+| `e2e/drive.test.cjs` | 3D page renders, keyboard driving, drift, boost, horn, crash, bump, camera stays out of walls, area banners, order board opens, pause, map, settings persist, touch controls (real multi-touch), 44 px buttons, portrait hint, `/classic/` works, no console errors |
+| `e2e/delivery.test.cjs` | The whole delivery loop with keys and with touch: board, accept, pickup, markers, timers (frozen while paused), dialogue, result, wallet saved across reloads; heavy handling, fragile damage, package sounds, COD change, Tab tracking, music context, touch HUD layout. `SHOTS_DIR=<folder>` saves screenshots |
 | `classic/*.test.cjs` | The 2D game suites (smoke, skill, chaos, variety, online with a mocked Supabase) |
 | `live/supabase.live.cjs` | The **real** database rules (RLS, validation, rate limit). Run on purpose only |
 
-The e2e tests drive the game through `window.PD3.debug` (`step`, `teleport`, `drive`, `stats`, `pixels`). They wait on conditions, not fixed sleeps, and fail on any console error.
+The e2e tests drive the game through `window.PD3.debug` (`step`, `teleport`, `drive`, `stats`, `pixels`, `jobs`, `offers`). They wait on conditions, not fixed sleeps, and fail on any console error.
 Headless Chrome renders with SwiftShader (software), so frame rates in tests are not representative of real devices.
 
 ## Git workflow

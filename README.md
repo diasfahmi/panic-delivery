@@ -19,7 +19,28 @@ npm run preview      # production build (3D + /classic) at http://localhost:4173
 npm test             # every automated test (needs Chrome or Edge installed)
 ```
 
-## 3D controls (Phase 1: free roam)
+## How to play 3D
+
+1. Ride to the **Papan Order** (order board) at the hub and press `E`. Take up to 3 slots of orders.
+2. Pick the packages up at the **Loket Paket** counter next to it. The timer starts now.
+3. Follow the floating arrow, the light beacon and the minimap to the address.
+4. Stop at the door, press `E`, and talk to the customer: pick an answer (or the right change for COD).
+5. Get paid: delivery fee, speed bonus, tips, minus lateness and damage, plus a 1 to 5 star rating.
+
+Your wallet and rating are saved on this device.
+
+| Package | What changes |
+| --- | --- |
+| Paket Biasa | Nothing special. Don't crash |
+| Pecah Belah (fragile) | Twice the crash damage; speed bumps and potholes crack it. Bonus if delivered spotless |
+| Paket Berat (heavy) | 2 slots. Slower, heavier steering, but hard to damage |
+| Paket Jumbo (oversized) | 3 slots (the whole bike). Wider and slower to turn |
+| COD | Collect the payment and give the right change |
+| Paket Spesial | Short timer, more than double pay |
+
+Customers have personalities: busy ones hate small talk, picky ones want an apology and a proof photo, relaxed ones forgive lateness.
+
+### Controls
 
 | Key | Action |
 | --- | --- |
@@ -29,13 +50,15 @@ npm test             # every automated test (needs Chrome or Edge installed)
 | `Space` | Handbrake / drift |
 | `Shift` | Boost ("NGEBUT"), drains the bar |
 | `H` | Horn |
-| `E` | Interact (order board at the hub) |
-| `M` | City map |
-| `Esc` / `P` | Pause |
+| `E` | Interact: order board, pick up, hand over |
+| `Tab` | Switch which package the arrow points at |
+| `1`-`4` | Choose an order on the board / an answer in a conversation |
+| `M` | City map (with delivery pins) |
+| `Esc` / `P` | Pause / close a window |
 | `F3` | Performance stats |
 
-On phones and tablets, touch controls appear automatically: a steering pad on the left, and GAS / REM / NGEBUT / DRIFT buttons on the right. Landscape is recommended.
-Deliveries, packages, rivals and chaos events arrive in later phases.
+On phones and tablets, touch controls appear automatically: a steering pad on the left, GAS / REM / NGEBUT / DRIFT on the right, and AKSI / PETA / pause at the top. Tap the delivery list to switch targets. Landscape is recommended.
+Traffic, rival couriers and chaos events arrive in later phases.
 
 ## How to play Classic (2D, `/classic/`)
 

@@ -92,6 +92,110 @@ export const SFX = {
       for (const [i, f] of [[0, 659], [1, 988]]) { tone(a, out, t + i * 0.11, 'sine', f * pitch, 0.45, 0.16 * vol); tone(a, out, t + i * 0.11, 'sine', f * 4 * pitch, 0.08, 0.04 * vol); }
     },
   },
+  // ---- packages (one pickup/placement sound per type, plus damage and delivery stingers)
+  pkg_regular: { // cardboard: soft thud + paper scuff
+    dur: 0.3, vary: 0.08,
+    play(a, out, t, { pitch, vol }) {
+      thump(a, out, t, 180 * pitch, 70, 0.12, 0.5 * vol);
+      noiseHit(a, out, t + 0.01, 'bandpass', 1500 * pitch, 1.2, 0.12, 0.28 * vol, 700);
+    },
+  },
+  pkg_fragile: { // careful placement, then glass jingling inside
+    dur: 0.6, vary: 0.05,
+    play(a, out, t, { pitch, vol }) {
+      thump(a, out, t, 220 * pitch, 110, 0.08, 0.25 * vol);
+      for (let i = 0; i < 5; i++) tone(a, out, t + 0.06 + i * 0.055 + Math.random() * 0.02, 'sine', (2600 + Math.random() * 1800) * pitch, 0.12, 0.05 * vol);
+    },
+  },
+  pkg_heavy: { // a big sack lands: deep double thump + groan
+    dur: 0.55, vary: 0.05,
+    play(a, out, t, { pitch, vol }) {
+      thump(a, out, t, 90 * pitch, 32, 0.3, 0.95 * vol);
+      noiseHit(a, out, t, 'lowpass', 600, 0.8, 0.22, 0.4 * vol);
+      thump(a, out, t + 0.16, 70 * pitch, 30, 0.2, 0.5 * vol);
+      tone(a, out, t + 0.05, 'sawtooth', 120 * pitch, 0.3, 0.04 * vol, 85 * pitch, 0.02); // "hrrngh"
+    },
+  },
+  pkg_oversized: { // big box dragged: long cardboard friction + bonk
+    dur: 0.8, vary: 0.06,
+    play(a, out, t, { pitch, vol }) {
+      noiseHit(a, out, t, 'bandpass', 700 * pitch, 2, 0.5, 0.32 * vol, 1400 * pitch);
+      thump(a, out, t + 0.48, 140 * pitch, 55, 0.18, 0.6 * vol);
+    },
+  },
+  pkg_cod: { // cash register: key clack + "ka-ching"
+    dur: 0.7, vary: 0.02,
+    play(a, out, t, { pitch, vol }) {
+      noiseHit(a, out, t, 'highpass', 2500, 1, 0.04, 0.3 * vol);
+      noiseHit(a, out, t + 0.07, 'highpass', 2500, 1, 0.04, 0.25 * vol);
+      for (const [d, f] of [[0.16, 2093], [0.22, 2637]]) { tone(a, out, t + d, 'sine', f * pitch, 0.45, 0.14 * vol); tone(a, out, t + d, 'sine', f * 2.76 * pitch, 0.2, 0.04 * vol); }
+    },
+  },
+  pkg_special: { // sparkly arpeggio
+    dur: 0.7, vary: 0,
+    play(a, out, t, { pitch, vol }) {
+      [784, 988, 1175, 1568].forEach((f, i) => { tone(a, out, t + i * 0.06, 'triangle', f * pitch, 0.3, 0.1 * vol); tone(a, out, t + i * 0.06, 'sine', f * 2 * pitch, 0.15, 0.03 * vol); });
+    },
+  },
+  pkgDamage: { // cardboard crunch
+    dur: 0.3, vary: 0.12,
+    play(a, out, t, { pitch, vol }) {
+      for (let i = 0; i < 3; i++) noiseHit(a, out, t + i * 0.035, 'bandpass', (900 + i * 500) * pitch, 2, 0.06, 0.3 * vol);
+      thump(a, out, t, 160 * pitch, 80, 0.08, 0.3 * vol);
+    },
+  },
+  glassCrack: { // fragile cargo cracking: tinkles
+    dur: 0.5, vary: 0.08,
+    play(a, out, t, { pitch, vol }) {
+      noiseHit(a, out, t, 'highpass', 4500, 0.8, 0.06, 0.3 * vol);
+      for (let i = 0; i < 6; i++) tone(a, out, t + 0.02 + Math.random() * 0.3, 'sine', (3000 + Math.random() * 3000) * pitch, 0.08, 0.06 * vol);
+    },
+  },
+  pkgBroken: { // comedic smash + sad descending whistle
+    dur: 1.1, vary: 0.03,
+    play(a, out, t, { pitch, vol }) {
+      SFX.glassCrack.play(a, out, t, { pitch, vol: vol * 1.3 });
+      noiseHit(a, out, t, 'lowpass', 2400, 0.8, 0.3, 0.4 * vol, 300);
+      tone(a, out, t + 0.25, 'triangle', 900 * pitch, 0.7, 0.09 * vol, 240 * pitch, 0.02);
+    },
+  },
+  deliverOk: { // happy 4-note jingle
+    dur: 1.0, vary: 0,
+    play(a, out, t, { pitch, vol }) {
+      [523, 659, 784, 1047].forEach((f, i) => { tone(a, out, t + i * 0.09, 'square', f * pitch, 0.16, 0.06 * vol); tone(a, out, t + i * 0.09, 'triangle', f * pitch, 0.3, 0.12 * vol); });
+      tone(a, out, t + 0.36, 'triangle', 1319 * pitch, 0.5, 0.1 * vol);
+    },
+  },
+  deliverBad: { // "wah-wah" trombone
+    dur: 1.2, vary: 0,
+    play(a, out, t, { pitch, vol }) {
+      [311, 294, 277].forEach((f, i) => tone(a, out, t + i * 0.24, 'sawtooth', f * pitch, 0.22, 0.07 * vol, f * 0.97 * pitch, 0.02));
+      tone(a, out, t + 0.72, 'sawtooth', 262 * pitch, 0.5, 0.07 * vol, 233 * pitch, 0.02);
+    },
+  },
+  jobAccept: { // stamp + ding
+    dur: 0.5, vary: 0.02,
+    play(a, out, t, { pitch, vol }) {
+      thump(a, out, t, 200 * pitch, 90, 0.07, 0.4 * vol);
+      noiseHit(a, out, t, 'bandpass', 1200, 1, 0.04, 0.25 * vol);
+      tone(a, out, t + 0.08, 'sine', 1318 * pitch, 0.35, 0.12 * vol);
+    },
+  },
+  timeLow: { // urgent double beep
+    dur: 0.4, vary: 0,
+    play(a, out, t, { pitch, vol }) { for (let i = 0; i < 2; i++) tone(a, out, t + i * 0.14, 'square', 1250 * pitch, 0.08, 0.09 * vol); },
+  },
+  tick: { dur: 0.06, vary: 0, play(a, out, t, { pitch, vol }) { tone(a, out, t, 'square', 1800 * pitch, 0.03, 0.04 * vol); } },
+  hmm: { // customer "hmm?" (voice-like formant glide)
+    dur: 0.5, vary: 0.15,
+    play(a, out, t, { pitch, vol }) {
+      const o = a.osc('sawtooth', 170 * pitch, t), f = a.filter('bandpass', 700, 3), g = a.gain();
+      o.frequency.linearRampToValueAtTime(230 * pitch, t + 0.3);
+      a.env(g, t, 0.12 * vol, 0.04, 0.35);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.45);
+    },
+  },
+  coin: { dur: 0.3, vary: 0.04, play(a, out, t, { pitch, vol }) { tone(a, out, t, 'square', 988 * pitch, 0.06, 0.07 * vol); tone(a, out, t + 0.06, 'square', 1319 * pitch, 0.18, 0.07 * vol); } },
   nope: { dur: 0.3, play(a, out, t, { pitch, vol }) { tone(a, out, t, 'square', 220 * pitch, 0.12, 0.1 * vol); tone(a, out, t + 0.13, 'square', 175 * pitch, 0.15, 0.1 * vol); } },
   // Ambience one-shots (played spatially on the env bus by ambience.js)
   chirp: {

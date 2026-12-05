@@ -24,6 +24,20 @@ const SONGS = {
     bass: [0, null, null, 12, null, null, 10, 0, null, null, 7, null, 0, null, 10, 12],
     stab: P('..x....x..x.....'), lead: 0.6, scale: [64, 67, 69, 71, 74, 76, 79],
   },
+  job: { // on a delivery: brighter, busier groove
+    bpm: 120, swing: 0.08, seed: 21,
+    bars: ['Dm7', 'G7', 'Dm7', 'G7', 'Fmaj7', 'Em7', 'Am7', 'G7'],
+    kick: P('x.....x.x.....x.'), snare: P('....x..g....x..g'), hat: P('xxxoxxxxxxxoxxxo'),
+    bass: [0, null, 12, null, null, 10, null, 7, 0, null, 12, null, 10, null, 7, null],
+    stab: P('..x...x...x...x.'), lead: 0.8, scale: [62, 65, 67, 69, 72, 74, 77],
+  },
+  hurry: { // time running low: faster, tense
+    bpm: 138, swing: 0.04, seed: 33,
+    bars: ['Am7', 'Am7', 'Fmaj7', 'B7'],
+    kick: P('x...x...x...x...'), snare: P('....x.......x.xg'), hat: P('xxxxxxxxxxxxxxxo'),
+    bass: [0, null, 0, 12, 0, null, 0, 12, 0, null, 0, 12, 10, null, 7, null],
+    stab: P('x.....x.....x...'), lead: 0.9, scale: [69, 71, 72, 74, 76, 77, 80],
+  },
 };
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -39,7 +53,7 @@ export class Music {
     this.timer = null;
   }
 
-  /** Switch music context ('menu' | 'roam' | null for silence). */
+  /** Switch music context ('menu' | 'roam' | 'job' | 'hurry' | null for silence). */
   play(name) {
     if (this.current === name) return;
     const t = this.a.ctx.currentTime;

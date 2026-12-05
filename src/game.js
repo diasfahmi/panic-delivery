@@ -2,7 +2,7 @@
 // Simulation runs at a fixed 60 Hz (deterministic); rendering interpolates between steps.
 import { buildCity, AREA_INFO } from './world/cityPlan.js';
 import { createWorld } from './world/world.js';
-import { createBike, stepBike } from './vehicle/motorbike.js';
+import { createBike, stepBike, BIKE_TUNE } from './vehicle/motorbike.js';
 import { createBikeModel } from './vehicle/bikeModel.js';
 import { buildCityMeshes, SIDEWALK_H } from './render/cityBuilder.js';
 import { createScene } from './render/scene.js';
@@ -17,12 +17,21 @@ import { ID } from './core/i18n.js';
 import { damp, lerp, lerpAngle } from './core/math.js';
 import { UI } from './ui/ui.js';
 import { createTouchControls, isTouchDevice } from './ui/touch.js';
-import { drawCityMap, drawMapFrame } from './ui/mapView.js';
+import { drawCityMap, drawMapFrame, drawMinimap } from './ui/mapView.js';
 import { G } from './world/cityPlan.js';
+import { buildAddresses } from './world/addresses.js';
+import { JobSystem } from './delivery/jobs.js';
+import { PACKAGE_TYPES, cargoTune } from './delivery/packages.js';
+import { loadProfile, saveProfile, recordResult, avgRating } from './core/profile.js';
+import { createMarkers } from './render/markers.js';
 
 const SIM_DT = 1 / 60;
 const INTERP = ['x', 'z', 'y', 'lean', 'pitch', 'steer', 'wheelAngle'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const fill = (str, vars) => str.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
+const SHIRTS = [0xff8fa3, 0x8ecae6, 0xffd166, 0x95d5b2, 0xcdb4db, 0xf4a261, 0xbde0fe, 0xe9edc9];
+const hashStr = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+const BIKE_EVENTS_THAT_DAMAGE = new Set(['crash', 'bump', 'pothole', 'land']);
 
 export class Game {
   constructor(canvas) {
@@ -54,6 +63,10 @@ export class Game {
     this.prev = { ...this.bike };
     this.view = { ...this.bike, gy: 0 };
     this.chase = new ChaseCamera(this.gfx.camera, this.world.collision);
+    this.addresses = buildAddresses(this.plan, this.world.collision);
+    this.newJobs((Math.random() * 1e9) >>> 0);
+    this.profile = loadProfile();
+    this.markers = createMarkers(this.gfx.scene);
     this.chase.shakeScale = this.settings.shake;
     this.setQuality(startQuality);
     this.ui = new UI(this);
@@ -61,11 +74,12 @@ export class Game {
     this.updateTouchVisibility();
     window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.touchSeen) { this.touchSeen = true; this.updateTouchVisibility(); } }, { capture: true });
     this.mapBase = drawCityMap(this.plan, 640);
+    this.minimapCtx = this.ui.e.minimap.getContext('2d');
     this.audio.whenReady((a) => {
       this.engine = new EngineSound(a);
       this.ambience = new Ambience(a);
       this.music = new Music(a);
-      this.music.play(this.state === 'playing' ? 'roam' : 'menu');
+      this.music.play(this.state === 'playing' ? this.musicContext() : 'menu');
     });
     window.addEventListener('resize', () => { this.gfx.resize(); this.checkOrientation(); });
     document.addEventListener('visibilitychange', () => {
@@ -88,7 +102,7 @@ export class Game {
     this.state = 'playing';
     this.ui.show('none');
     this.input.clear();
-    this.music && this.music.play('roam');
+    this.music && this.music.play(this.musicContext());
     this.area.key = null;
     this.audio.play('open');
   }
@@ -98,9 +112,9 @@ export class Game {
     this.music && this.music.play('menu');
   }
   resume() {
-    if (this.state !== 'paused' && this.state !== 'map') return;
+    if (!['paused', 'map', 'board', 'dialog', 'result'].includes(this.state)) return;
     this.state = 'playing'; this.ui.show('none'); this.input.clear(); this.last = performance.now(); this.acc = 0;
-    this.music && this.music.play('roam');
+    this.music && this.music.play(this.musicContext());
   }
   toMenu() { this.state = 'menu'; this.ui.show('start'); this.music && this.music.play('menu'); }
   openMap() {
@@ -115,6 +129,7 @@ export class Game {
   respawn() {
     const s = this.plan.spawn;
     Object.assign(this.bike, createBike(s));
+    this.updateCargo();
     this.prev = { ...this.bike };
     this.view = { ...this.bike, gy: 0 };
     this.chase.snap(this.view);
@@ -164,29 +179,164 @@ export class Game {
       if (this.state === 'menu') { if (a === 'confirm') this.start(); continue; }
       if (this.state === 'map') { if (a === 'map' || a === 'pause') this.closeMap(); continue; }
       if (this.state === 'paused') { if (a === 'pause') this.resume(); continue; }
+      if (this.state === 'board') {
+        if (a === 'pause' || a === 'interact') this.closeBoard();
+        else if (a.startsWith('choice')) { const o = this.jobs.offers[+a.slice(6) - 1]; if (o) this.acceptJob(o.id); }
+        continue;
+      }
+      if (this.state === 'dialog') {
+        if (a === 'pause') this.cancelDialog();
+        else if (a.startsWith('choice')) { const c = this.dialog && this.dialog.choices[+a.slice(6) - 1]; if (c) this.chooseReply(c.key); }
+        continue;
+      }
+      if (this.state === 'result') { if (a === 'confirm' || a === 'interact' || a === 'pause') this.closeResult(); continue; }
       if (this.state !== 'playing') continue;
       if (a === 'pause') this.pause();
       else if (a === 'map') this.openMap();
       else if (a === 'horn') { this.audio.play('horn', { maxPerSound: 2, minInterval: 0.12 }); this.log('horn'); }
       else if (a === 'interact') this.interact();
+      else if (a === 'track') this.cycleTarget();
     }
   }
 
-  interact() {
-    const board = this.nearBoard();
-    if (board) { this.ui.toast(ID.boardSoon, 'info', 2600); this.audio.play('open'); this.log('interact:board'); }
-    else { this.ui.toast(pick(ID.interactNothing), '', 1200); this.audio.play('nope'); this.log('interact:none'); }
-  }
-  nearBoard() {
-    const b = this.plan.props.find((p) => p.kind === 'board');
-    return b && Math.hypot(b.x - this.bike.x, b.z - this.bike.z) < 5 ? b : null;
+  // ---------------------------------------------------------------- deliveries
+  newJobs(seed) {
+    this.jobs = new JobSystem({ addresses: this.addresses, pickup: this.plan.pickup, board: this.plan.board, seed });
+    this.updateCargo();
   }
 
-  simStep(dt) {
+  /** E / AKSI: pick up at the counter, open the board, or hand over at the door (in that order). */
+  interact() {
+    const b = this.bike, J = this.jobs;
+    const atPickup = J.nearPickup(b.x, b.z), atBoard = J.nearBoard(b.x, b.z), dest = J.destinationAt(b.x, b.z);
+    if ((atPickup && J.waitingPickup().length) || dest) {
+      if (b.speed > 5) { this.ui.toast(ID.toast.slowDown, 'bad', 1200); this.sfx('nope'); this.log('interact:tooFast'); return; }
+      if (atPickup && J.waitingPickup().length) this.pickUp(); else this.openDialog(dest);
+    } else if (atBoard) this.openBoard();
+    else if (atPickup) { this.ui.toast(ID.toast.noJobs, 'info', 2200); this.sfx('nope'); this.log('interact:emptyCounter'); }
+    else { this.ui.toast(pick(ID.interactNothing), '', 1200); this.sfx('nope'); this.log('interact:none'); }
+  }
+
+  /** What E would do right here (for the on-screen prompt), or null. */
+  promptText() {
+    const b = this.bike, J = this.jobs, P = ID.prompt;
+    let what = null;
+    const dest = J.destinationAt(b.x, b.z);
+    if (J.nearPickup(b.x, b.z) && J.waitingPickup().length) what = P.pickup;
+    else if (dest) what = fill(P.drop, { name: dest.customer.name });
+    else if (J.nearBoard(b.x, b.z)) what = P.board;
+    if (!what) return null;
+    // Touch wording when the on-screen buttons are showing and no keyboard has been used (or touch was used last).
+    const touchUI = !this.touch.el.classList.contains('hidden');
+    const touchWords = touchUI && (this.input.lastDevice === 'touch' || !this.input.keySeen);
+    return `${touchWords ? P.touch : P.key}: ${what}`;
+  }
+
+  openBoard() {
+    this.state = 'board'; this.input.clear();
+    this.renderBoard();
+    this.ui.show('board'); this.sfx('open'); this.log('board:open');
+  }
+  renderBoard() { this.ui.board(this.jobs, (id) => this.acceptJob(id)); }
+  closeBoard() {
+    if (this.state !== 'board') return;
+    this.sfx('close');
+    this.resume();
+    if (this.jobs.waitingPickup().length) this.ui.toast(ID.toast.accepted, 'info', 2400);
+  }
+  acceptJob(id) {
+    const job = this.jobs.accept(id);
+    if (!job) { this.ui.toast(ID.toast.full, 'bad', 1200); this.sfx('nope'); this.log('accept:refused'); return null; }
+    this.sfx('jobAccept'); this.log(`accept:${job.type}`);
+    if (this.state === 'board') this.renderBoard();
+    return job;
+  }
+
+  pickUp() {
+    const got = this.jobs.pickUp();
+    got.forEach((j, i) => setTimeout(() => this.sfx(`pkg_${j.type}`), i * 260));
+    for (const j of got) this.log(`pickup:${j.type}`);
+    this.updateCargo();
+    this.ui.toast(fill(ID.toast.picked, { n: got.length }), '', 1600);
+    this.music && this.music.play(this.musicContext());
+    return got;
+  }
+
+  /** Bike handling and the visible stack follow what is on board. */
+  updateCargo() {
+    const carrying = this.jobs ? this.jobs.carrying() : [];
+    this.bike.tune = cargoTune(BIKE_TUNE, carrying.map((j) => j.type));
+    if (this.model) this.model.setCargo(carrying.map((j) => ({ type: j.type, hex: PACKAGE_TYPES[j.type].hex })));
+  }
+
+  cycleTarget() {
+    const j = this.jobs.trackNext(1);
+    if (j) { this.ui.toast(fill(ID.toast.target, { title: j.address.title }), 'info', 1400); this.sfx('click'); this.log('track'); }
+  }
+
+  openDialog(job) {
+    this.state = 'dialog'; this.input.clear();
+    this.dialogJob = job;
+    this.dialog = this.jobs.talk(job);
+    this.ui.dialog(job, this.dialog, (key) => this.chooseReply(key));
+    this.ui.show('dialog'); this.sfx('hmm'); this.log('dialog:open');
+  }
+  cancelDialog() { if (this.state === 'dialog') { this.dialogJob = null; this.sfx('close'); this.resume(); } }
+  chooseReply(key) {
+    if (this.state !== 'dialog' || !this.dialogJob) return null;
+    const res = this.jobs.complete(this.dialogJob, key);
+    this.dialogJob = null;
+    recordResult(this.profile, res);
+    saveProfile(this.profile);
+    this.lastResult = res;
+    this.updateCargo();
+    this.sfx(`pkg_${res.job.type}`);
+    if (res.ok) { if (res.job.cod) setTimeout(() => this.sfx('pkg_cod'), 200); setTimeout(() => this.sfx(res.rating >= 3 ? 'deliverOk' : 'deliverBad'), 380); }
+    else setTimeout(() => this.sfx('deliverBad'), 250);
+    this.log(`deliver:${res.ok ? 'ok' : 'refused'}`);
+    this.state = 'result';
+    this.ui.result(res, this.profile, avgRating(this.profile));
+    this.ui.show('result');
+    return res;
+  }
+  closeResult() { if (this.state === 'result') { this.sfx('close'); this.resume(); } }
+
+  onJobEvent(e) {
+    this.log(e.type === 'damage' ? `damage:${e.job.type}` : e.type);
+    switch (e.type) {
+      case 'damage':
+        if (e.job.type === 'fragile' || e.job.type === 'special') this.sfx('glassCrack', { vol: Math.min(1.2, 0.4 + e.amount / 20) });
+        else this.sfx('pkgDamage', { vol: Math.min(1.2, 0.4 + e.amount / 20) });
+        if (e.amount >= 6) this.ui.toast(`${pick(ID.damageLines[e.job.type === 'fragile' ? 'fragile' : 'default'])} ${Math.round(e.job.condition)}%`, 'bad', 1300);
+        break;
+      case 'broken': this.sfx('pkgBroken'); this.ui.toast(ID.toast.broken, 'bad', 1800); break;
+      case 'timeLow': this.sfx('timeLow'); this.ui.toast(ID.toast.timeLow, 'bad', 1800); break;
+      case 'late': this.sfx('timeLow', { pitch: 0.8 }); this.ui.toast(ID.toast.late, 'bad', 2200); break;
+      default: break;
+    }
+  }
+
+  musicContext() {
+    const c = this.jobs ? this.jobs.carrying() : [];
+    if (c.some((j) => j.remaining > 0 && j.remaining < 20)) return 'hurry';
+    return c.length || (this.jobs && this.jobs.waitingPickup().length) ? 'job' : 'roam';
+  }
+
+  /** Play a sound through the audio manager and count it (tests check sounds by name). */
+  sfx(name, opts) { const ok = this.audio.play(name, opts); if (ok) this.log(`sfx:${name}`); return ok; }
+
+  /** One fixed simulation step. Returns the event types (bike + delivery) for tests. */
+  simStep(dt, input = this.input.state()) {
     for (const k of INTERP) this.prev[k] = this.bike[k];
     this.prev.heading = this.bike.heading;
-    const ev = stepBike(this.bike, this.input.state(), dt, this.world);
-    for (const e of ev) this.onEvent(e);
+    const ev = stepBike(this.bike, input, dt, this.world);
+    const types = [];
+    for (const e of ev) {
+      this.onEvent(e); types.push(e.type);
+      if (BIKE_EVENTS_THAT_DAMAGE.has(e.type)) for (const d of this.jobs.hit(e)) { this.onJobEvent(d); types.push(d.type); }
+    }
+    for (const e of this.jobs.update(dt)) { this.onJobEvent(e); types.push(e.type); }
+    return types;
   }
 
   onEvent(e) {
@@ -239,6 +389,16 @@ export class Game {
     } else if (this.state === 'playing') {
       this.chase.update(v, dt);
     }
+    // Markers: beacon + arrow on the current target, the customer at the tracked door.
+    const target = this.jobs.target();
+    const showMarks = this.state !== 'menu';
+    let cust = null;
+    const dj = this.dialogJob || (target.kind === 'drop' ? target.job : null);
+    if (dj && Math.hypot(dj.address.door.x - v.x, dj.address.door.z - v.z) < 45) {
+      cust = { x: dj.address.door.x, z: dj.address.door.z, key: dj.id, tint: SHIRTS[hashStr(dj.customer.name) % SHIRTS.length] };
+    }
+    const tcol = target.kind === 'drop' ? PACKAGE_TYPES[target.job.type].hex : undefined;
+    this.markers.update(dt, showMarks ? { ...target, color: tcol } : null, v, showMarks ? cust : null, v.gy);
     this.gfx.follow(v.x, v.z);
     this.gfx.renderer.render(this.gfx.scene, this.gfx.camera);
 
@@ -246,15 +406,33 @@ export class Game {
     const cam = this.gfx.camera, fx = Math.sin(this.chase.yaw), fz = Math.cos(this.chase.yaw);
     this.audio.setListener(cam.position.x, cam.position.y, cam.position.z, fx, fz);
     const driving = this.state === 'playing';
+    this.input.captureTab = driving;
     if (this.engine) this.engine.update(b, driving);
     const areaKey = this.updateArea(dt);
     if (this.ambience) this.ambience.update(dt, areaKey, b, driving || this.state === 'menu');
 
     if (driving) {
       this.hudT = (this.hudT || 0) + dt;
-      if (this.hudT > 0.08) { this.hudT = 0; this.ui.hud(b, this.plan.streetAt(b.x, b.z)); this.ui.prompt(this.nearBoard() ? (this.input.lastDevice === 'touch' ? 'AKSI: lihat papan order' : ID.boardPrompt) : null); }
+      if (this.hudT > 0.08) {
+        this.hudT = 0;
+        this.ui.hud(b, this.plan.streetAt(b.x, b.z));
+        this.ui.prompt(this.promptText());
+        this.ui.tracker(this.jobs, target);
+        this.ui.wallet(this.profile, avgRating(this.profile));
+        drawMinimap(this.minimapCtx, this.mapBase, this.plan, v, this.mapMarks());
+        if (this.music) this.music.play(this.musicContext());
+      }
     }
-    if (this.state === 'map' && this.mapCtx) drawMapFrame(this.mapCtx, this.mapBase, this.plan, b);
+    if (this.state === 'map' && this.mapCtx) drawMapFrame(this.mapCtx, this.mapBase, this.plan, b, this.mapMarks());
+  }
+
+  /** Pins for the minimap and the city map. */
+  mapMarks() {
+    const J = this.jobs, marks = [], tracked = J.trackedJob();
+    if (J.waitingPickup().length) marks.push({ x: J.pickup.x, z: J.pickup.z, color: '#ffbe0b', label: 'P', tracked: true });
+    if (!J.active.length) marks.push({ x: J.board.x, z: J.board.z, color: '#06d6a0', label: 'O', tracked: true });
+    J.carrying().forEach((j, i) => marks.push({ x: j.address.stand.x, z: j.address.stand.z, color: PACKAGE_TYPES[j.type].color, label: String(i + 1), tracked: j === tracked && !J.waitingPickup().length }));
+    return marks;
   }
 
   updateArea(dt) {

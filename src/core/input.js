@@ -3,7 +3,10 @@ const KEYMAP = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   handbrake: ['Space'], boost: ['ShiftLeft', 'ShiftRight'],
 };
-const ACTIONS = { KeyE: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'horn', F3: 'stats', Enter: 'confirm' };
+const ACTIONS = {
+  KeyE: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'horn', F3: 'stats', Enter: 'confirm', NumpadEnter: 'confirm', Tab: 'track',
+  Digit1: 'choice1', Digit2: 'choice2', Digit3: 'choice3', Digit4: 'choice4', Numpad1: 'choice1', Numpad2: 'choice2', Numpad3: 'choice3', Numpad4: 'choice4',
+};
 const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3']);
 
 export class Input {
@@ -13,14 +16,16 @@ export class Input {
     this.touch = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
     this.override = null; // tests / debugging can force a driving state
     this.lastDevice = 'keyboard';
+    this.captureTab = false; // true while driving: Tab cycles the delivery target instead of focus
   }
 
   attach(target = window) {
     const typing = (e) => e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range';
     target.addEventListener('keydown', (e) => {
       if (typing(e)) return;
-      if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
-      this.lastDevice = 'keyboard';
+      if (BLOCK_DEFAULT.has(e.code) || (e.code === 'Tab' && this.captureTab)) e.preventDefault();
+      if (e.code === 'Tab' && !this.captureTab) return; // menus: Tab moves focus as usual
+      this.lastDevice = 'keyboard'; this.keySeen = true;
       if (!e.repeat && ACTIONS[e.code]) this.pressed.push(ACTIONS[e.code]);
       this.keys.add(e.code);
     });
