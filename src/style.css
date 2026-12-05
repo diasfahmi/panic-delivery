@@ -191,3 +191,14 @@ body.touch-ui #hud-area { top: auto; bottom: calc(40vh); }
 #rotate-hint { position: absolute; left: 50%; top: 1em; transform: translateX(-50%); z-index: 30; background: var(--yellow); border: 3px solid var(--ink); border-radius: 14px; padding: 0.5em 1em; font-weight: 900; box-shadow: 0 5px 0 var(--ink); width: max-content; max-width: 90vw; text-align: center; }
 #loading, #noscript { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 1.3em; background: #1e1630; z-index: 50; text-align: center; padding: 1em; }
 #loading a, #noscript a { color: var(--yellow); }
+
+/* ---------------------------------------------------------------- NPC speech bubbles (Phase 3) */
+#bubbles { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; font-size: clamp(11px, 1vmin + 7px, 16px); }
+.npc-say { position: absolute; left: 0; top: 0; max-width: 15em; padding: 0.35em 0.7em; background: #fffdf5; color: var(--ink);
+  font-weight: 800; line-height: 1.2; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 rgba(0,0,0,0.25);
+  white-space: normal; text-align: center; transform-origin: 50% 100%; will-change: transform; }
+.npc-say::after { content: ''; position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); border: 7px solid transparent; border-top-color: var(--tail, var(--ink)); border-bottom: 0; }
+.npc-say.angry { background: #ffe3e3; }
+.npc-say.rival { background: #fffbe6; }
+.npc-say.phone { background: #e8f7ff; }
+#dlg-mood:empty { display: none; }

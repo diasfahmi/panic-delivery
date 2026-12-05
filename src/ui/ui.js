@@ -201,8 +201,9 @@ export class UI {
 
   // ---------------------------------------------------------------- customer dialogue
   dialog(job, d, onChoose) {
-    $('dlg-name').textContent = job.customer.name;
-    $('dlg-mood').textContent = PERSONALITIES[job.personality].label;
+    // The customer, or (for some twists) the empty house / the neighbour.
+    $('dlg-name').textContent = d.speaker ? fill(ID.dialogWho[d.speaker], { name: job.customer.name }) : job.customer.name;
+    $('dlg-mood').textContent = d.speaker ? '' : PERSONALITIES[job.personality].label;
     $('dlg-line').textContent = d.line;
     const box = $('dlg-choices');
     box.textContent = '';

@@ -5,7 +5,7 @@
 // Job lifecycle: offer -> accepted ('pickup': go to the hub counter) -> 'carrying' -> delivered.
 import { rng, clamp } from '../core/math.js';
 import { PACKAGE_TYPES, TYPE_KEYS, CARGO_SLOTS, damageFor } from './packages.js';
-import { CUSTOMERS, PERSONALITY_KEYS, openDialogue, reply, situation } from './dialogue.js';
+import { CUSTOMERS, PERSONALITY_KEYS, openDialogue, reply, situation, twistDialogue, neighbourDialogue, neighbourReply, twistLine, movedLine, callLine } from './dialogue.js';
 
 export const JOB_TUNE = {
   offers: 4,              // cards on the board
@@ -23,6 +23,16 @@ export const JOB_TUNE = {
   pickupRadius: 3.6,
   minDistance: 45,        // offers are never this close to the hub
   typeWeights: { regular: 30, fragile: 16, heavy: 12, oversized: 9, cod: 18, special: 8 },
+  // Customer twists (chance per job; the first job of a session never has one).
+  twistChance: { absent: 0.1, wait: 0.1, wrong: 0.07, moved: 0.08 },
+  waitCost: 20,           // seconds every package loses while you wait at a door
+  rushCost: 6,
+  insistCost: 10,         // arguing at the wrong house
+  rerouteTime: 14,        // extra seconds for a short reroute (neighbour / wrong house), plus distance
+  movedAfter: 0.3,        // "moved" call comes after this share of the time limit
+  movedPay: 1.2,
+  callAfter: 0.55,        // impatient customers ring when this share of the time is gone
+  gateRating: -1,         // left at the gate (fragile / special: -2)
 };
 
 const round500 = (v) => Math.round(v / 500) * 500;
@@ -90,15 +100,48 @@ export class JobSystem {
       const paid = notes.find((n) => n > price) || price;
       cod = { price, paid };
     }
-    return { id: this.nextId++, type, address, dist: Math.round(dist), timeLimit, pay, customer, personality, cod };
+    let twist = null;
+    if (!near) {
+      let r = R();
+      for (const [k, p] of Object.entries(JOB_TUNE.twistChance)) {
+        if ((r -= p) < 0) { twist = k; break; }
+      }
+      if (twist === 'absent' && cod) twist = null; // nobody can pay for a COD parcel left with a neighbour
+    }
+    return { id: this.nextId++, type, address, dist: Math.round(dist), timeLimit, pay, customer, personality, cod, twist };
   }
+
+  /** A free address near (x, z) between min and max metres away, preferring the given area. */
+  addressNear(x, z, min, max, area = null, exclude = null) {
+    const taken = new Set([...this.offers, ...this.active].map((j) => j.address.id));
+    const pool = this.addresses.filter((a) => a !== exclude && !taken.has(a.id))
+      .map((a) => ({ a, d: Math.hypot(a.stand.x - x, a.stand.z - z) }))
+      .filter((o) => o.d >= min && o.d <= max);
+    const same = pool.filter((o) => o.a.area === area);
+    const list = (same.length ? same : pool).sort((p, q) => p.d - q.d);
+    return list.length ? list[Math.min(list.length - 1, Math.floor(this.R() * Math.min(3, list.length)))].a : null;
+  }
+
+  /** Send a carried job to another address. Adds time for the extra ride. */
+  reroute(job, address, extraPay = 1) {
+    const d = Math.abs(address.stand.x - job.address.stand.x) + Math.abs(address.stand.z - job.address.stand.z);
+    const extra = Math.round(JOB_TUNE.rerouteTime + d / JOB_TUNE.pace);
+    job.address = address;
+    job.remaining += extra; job.timeLimit += extra;
+    job.pay = round500(job.pay * extraPay);
+    job.warned = job.remaining <= JOB_TUNE.timeLowAt; job.lateNoted = job.remaining <= 0;
+    return extra;
+  }
+
+  /** Time passes for every package on board (waiting at a door). */
+  passTime(sec) { for (const j of this.carrying()) j.remaining -= sec; }
 
   /** Accept an offer by id. Returns the job, or null (unknown id / no room). */
   accept(id) {
     const i = this.offers.findIndex((o) => o.id === id);
     if (i < 0 || !this.canAccept(this.offers[i])) return null;
     const [o] = this.offers.splice(i, 1);
-    const job = { ...o, state: 'pickup', condition: 100, remaining: o.timeLimit, warned: false, lateNoted: false };
+    const job = { ...o, state: 'pickup', condition: 100, remaining: o.timeLimit, warned: false, lateNoted: false, ratingMod: 0, twistDone: false, called: false };
     this.active.push(job);
     this.fillBoard();
     return job;
@@ -136,6 +179,15 @@ export class JobSystem {
       j.remaining -= dt;
       if (!j.warned && j.remaining <= JOB_TUNE.timeLowAt && j.remaining > 0) { j.warned = true; ev.push({ type: 'timeLow', job: j }); }
       if (!j.lateNoted && j.remaining <= 0) { j.lateNoted = true; ev.push({ type: 'late', job: j }); }
+      const used = 1 - j.remaining / j.timeLimit;
+      if (j.twist === 'moved' && !j.twistDone && used > JOB_TUNE.movedAfter) {
+        const a = this.addressNear(j.address.stand.x, j.address.stand.z, 40, 120, null, j.address);
+        j.twistDone = true;
+        if (a) { const extra = this.reroute(j, a, JOB_TUNE.movedPay); j.moved = true; ev.push({ type: 'call', kind: 'moved', job: j, extra, line: movedLine(j, this.R) }); }
+      } else if (!j.called && (j.personality === 'buru' || j.personality === 'cerewet') && used > JOB_TUNE.callAfter && j.remaining > 0) {
+        j.called = true;
+        ev.push({ type: 'call', kind: 'nag', job: j, line: callLine(j, this.R) });
+      }
     }
     return ev;
   }
@@ -173,7 +225,59 @@ export class JobSystem {
 
   // ---------------------------------------------------------------- handoff
   /** Start the conversation at the door. Returns { line, choices, situation }. */
-  talk(job) { job.dialogue = openDialogue(job, this.R); return job.dialogue; }
+  talk(job) {
+    if (job.neighbour) job.dialogue = neighbourDialogue(job, this.R);
+    else if (job.twist && job.twist !== 'moved' && !job.twistDone) job.dialogue = twistDialogue(job, this.R);
+    else job.dialogue = openDialogue(job, this.R);
+    return job.dialogue;
+  }
+
+  /**
+   * Answer the current dialogue stage. Returns one of:
+   *   { dialogue }                 the conversation goes on (next stage)
+   *   { reroute: { job, line } }   drive to another address (the job keeps going)
+   *   { result }                   the delivery is finished (see complete)
+   */
+  answer(job, key) {
+    const stage = job.dialogue ? job.dialogue.stage : 'final', T = JOB_TUNE, R = this.R;
+    if (stage !== 'twist') return { result: this.complete(job, key) };
+    const next = (line) => { const d = openDialogue(job, R); d.line = `${line} ${d.line}`; job.dialogue = d; return { dialogue: d }; };
+    switch (job.twist) {
+      case 'absent':
+        if (key === 'phone') {
+          job.phoned = true;
+          if (R.chance(0.5)) { job.twistDone = true; return next(twistLine('absent', 'phoneYes', job, R)); }
+          job.dialogue = twistDialogue(job, R); return { dialogue: job.dialogue };
+        }
+        if (key === 'neighbour') {
+          const a = this.addressNear(job.address.stand.x, job.address.stand.z, 6, 45, job.address.area, job.address);
+          if (a) {
+            job.twistDone = true; job.neighbour = true; job.ratingCap = 4;
+            this.reroute(job, a);
+            return { reroute: { job, line: twistLine('absent', 'neighbour', job, R, { title: a.title }) } };
+          }
+          // No free neighbour: falls through to leaving it at the gate.
+        }
+        job.twistDone = true; job.atGate = true;
+        job.ratingMod += job.type === 'fragile' || job.type === 'special' ? T.gateRating * 2 : T.gateRating;
+        return { result: this.complete(job, 'gate') };
+      case 'wait':
+        job.twistDone = true;
+        if (key === 'wait') { this.passTime(T.waitCost); job.ratingMod += 1; return next(twistLine('wait', 'waited', job, R)); }
+        this.passTime(T.rushCost); job.ratingMod -= 1; return next(twistLine('wait', 'rushed', job, R));
+      case 'wrong': {
+        job.twistDone = true;
+        const a = this.addressNear(job.address.stand.x, job.address.stand.z, 6, 45, job.address.area, job.address);
+        if (!a) return next('Oh, ternyata bener di sini. Maaf ya, Mas!');
+        if (key === 'insist') this.passTime(T.insistCost);
+        this.reroute(job, a);
+        return { reroute: { job, line: twistLine('wrong', key === 'insist' ? 'insist' : 'check', job, R, { title: a.title }) } };
+      }
+      default:
+        job.twistDone = true;
+        return { dialogue: this.talk(job) };
+    }
+  }
 
   /**
    * Finish a delivery with the chosen answer. Removes the job and returns the result:
@@ -181,7 +285,8 @@ export class JobSystem {
    */
   complete(job, choiceKey) {
     const P = PACKAGE_TYPES[job.type], T = JOB_TUNE;
-    const r = reply(job, choiceKey, this.R);
+    const r = choiceKey === 'gate' ? { line: twistLine('absent', 'gate', job, this.R), rating: 0, cash: 0, refused: false }
+      : choiceKey.startsWith('n:') ? neighbourReply(choiceKey) : reply(job, choiceKey, this.R);
     const lines = [];
     let total = 0, rating;
     if (r.refused) {
@@ -209,7 +314,9 @@ export class JobSystem {
       rating = 5;
       if (job.remaining < 0) rating -= job.personality === 'santai' ? (job.remaining < T.veryLate ? 1 : 0) : (job.remaining < T.veryLate ? 2 : 1);
       if (job.condition < T.wreckedAt) rating -= 2; else if (job.condition < T.damagedAt) rating -= 1;
-      rating = clamp(rating + r.rating, 1, 5);
+      rating = clamp(rating + r.rating + (job.ratingMod || 0), 1, job.ratingCap || 5);
+      if (job.neighbour) lines.push({ label: 'Dititip ke tetangga', amount: 0, note: true });
+      if (job.atGate) lines.push({ label: 'Ditaruh di depan pagar', amount: 0, note: true });
       const tip = rating >= 5 ? round500(this.R.range(2000, 6000)) : rating === 4 ? round500(this.R.range(0, 2000)) : 0;
       if (tip > 0) { lines.push({ label: 'Tip dari customer', amount: tip }); total += tip; }
       if (job.cod) lines.push({ label: `Uang COD ${job.cod.price.toLocaleString('id-ID')} disetor`, amount: 0, note: true });

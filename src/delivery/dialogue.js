@@ -84,12 +84,86 @@ const REPLY = {
 };
 const REFUSE = { sorry: 'Iya, Mas, tolong dilaporin ya. Saya minta kirim ulang.', beg: 'Nggak bisa, Mas. Masa saya terima pecahan begini?' };
 
-const COD_ASK = ['Totalnya {price} ya, Mas? Ini uangnya {paid}.', 'Berapa, Mas? {price}? Nih, {paid}, ada kembalian kan?', '{price} ya? Duh, adanya {paid}, Mas.'];
+const COD_ASK = ['Totalnya {price} ya, Mas? Ini uangnya {paid}.', 'Berapa, Mas? {price}? Nih, {paid}, ada kembalian kan?', '{price} ya? Duh, adanya {paid}, Mas.',
+  'Ada uang pas nggak, Mas? Saya cuma ada {paid}. Totalnya {price} kan?'];
 const COD_REPLY = {
   right: [['Pas ya, Mas. Makasih!', 0], ['Oke, kembaliannya bener. Makasih, Mas.', 0]],
   over: [['Lho, kembaliannya kebanyakan? ...Yaudah, rezeki saya, hehe.', 0], ['Wah, Mas baik banget. Kembaliannya lebih nih, makasih ya!', 0]],
   under: [['Mas, kembaliannya kurang! Saya hitung lho!', -2], ['Eh, ini kurang, Mas. Jangan gitu dong.', -2]],
 };
+
+// ---------------------------------------------------------------- twists
+// A job may carry a twist (rolled when the offer is made):
+//   absent: nobody home. Phone them, leave it with a neighbour (short reroute) or at the gate.
+//   wait:   "wait a moment" at the door. Waiting costs time on every package; rushing costs rating.
+//   wrong:  "Lho, kok rumah saya? Saya nggak pesen." The real address is next door (reroute).
+//   moved:  a phone call on the way changes the address (more time, +20% pay).
+export const TWIST_KEYS = ['absent', 'wait', 'wrong', 'moved'];
+const TWIST = {
+  absent: {
+    open: ['(Diketok berkali-kali... sepi. Kayaknya {name} nggak ada di rumah.)', '(Pagarnya digembok. Nggak ada yang nyaut dari dalem.)'],
+    choices: { phone: 'Telepon {name}', neighbour: 'Titip ke tetangga sebelah', gate: 'Taruh di depan pagar, foto buat bukti' },
+    phoneYes: ['Eh, maaf Mas! Ketiduran, hehe. Bentar, saya keluar.', 'Halo? Oh iya, Mas! Saya di belakang, nyuci. Bentar!'],
+    phoneNo: ['(Tuuut... tuuut... nggak diangkat.)', '(Nomor yang Anda tuju sedang sibuk...)'],
+    neighbour: 'Oke, Mas. Rumah sebelah ya: {title}.',
+    gate: ['Paket ditaruh di depan pagar. Semoga nggak dibawa kucing.', 'Udah difoto. Semoga {name} cepet pulang.'],
+  },
+  neighbourOpen: ['Oh, paketnya {name}? Sini, saya titipin. Titip punya saya sekalian, Mas! Eh, bercanda.', 'Paket buat sebelah? Iya, taruh sini aja, Mas. Nanti saya kasih.'],
+  neighbourChoices: { quick: 'Makasih ya, {call2}. Titip ya!', chat: 'Maaf ngerepotin, {call2}. Makasih banyak!' },
+  neighbourReply: { quick: ['Sip, Mas. Aman sama saya.', 0], chat: ['Nggak repot kok. Hati-hati, Mas!', 0] },
+  wait: {
+    open: ['Mas, bentar ya! Saya pakai jilbab dulu!', 'Tunggu, Mas! Saya cari dompet dulu!', 'Mas, sebentar! Anjingnya saya iket dulu!', 'Bentar, Mas, saya lagi goreng ikan!'],
+    choices: { wait: 'Siap, saya tunggu, {call}.', rush: 'Cepetan ya, {call}! Masih banyak paket nih.' },
+    waited: ['(Satu menit kemudian...) Makasih udah nunggu, Mas!', '(Lama juga...) Maaf ya, Mas, lama.'],
+    rushed: ['Iya, iya, sabar dong, Mas!', 'Duh, nggak sabaran banget sih.'],
+  },
+  wrong: {
+    open: ['Lho, kok rumah saya? Saya nggak pesen.', 'Paket? Atas nama {name}? Bukan, Mas, salah rumah.'],
+    choices: { check: 'Maaf, saya cek alamatnya lagi.', insist: 'Bener kok, ini alamatnya!' },
+    check: 'Oh, itu rumah sebelah, Mas: {title}.',
+    insist: 'Beneran bukan, Mas! {name} itu yang di {title}. Debat terus nih...',
+  },
+  moved: [
+    'Mas, maaf, alamatnya ganti ya! Saya lagi di {title}. Ongkirnya saya tambahin deh.',
+    'Halo, Mas? Kirim ke {title} aja ya, saya lagi di sana. Nanti saya tambahin.',
+  ],
+};
+// Phone calls on the way (flavour only).
+const CALLS = {
+  buru: ['Mas, paketnya udah deket belum?', 'Mas, saya mau keluar nih. Bisa cepetan?'],
+  cerewet: ['Mas, kok titiknya muter-muter? Rumahnya {detail}, ya.', 'Mas, rumahnya {detail}. Jangan sampai salah ya.'],
+  ramah: ['Mas, rumahnya {detail}, sebelah warung. Hati-hati ya!'],
+  santai: ['Mas, santai aja ya. Saya di rumah kok.'],
+};
+
+/** The twist stage at the door: { line, choices, stage: 'twist' }. */
+export function twistDialogue(job, R) {
+  const c = job.customer, vars = { call: c.call, name: c.name };
+  if (job.twist === 'absent') {
+    const keys = job.phoned ? ['neighbour', 'gate'] : ['phone', 'neighbour', 'gate'];
+    return { stage: 'twist', speaker: 'house', line: fill(job.phoned ? R.pick(TWIST.absent.phoneNo) : R.pick(TWIST.absent.open), vars),
+      choices: keys.map((k) => ({ key: k, text: fill(TWIST.absent.choices[k], vars) })), situation: situation(job) };
+  }
+  const T = TWIST[job.twist];
+  return { stage: 'twist', line: fill(R.pick(T.open), vars), choices: Object.entries(T.choices).map(([k, t]) => ({ key: k, text: fill(t, vars) })), situation: situation(job) };
+}
+/** The neighbour taking the parcel in: { line, choices, stage: 'neighbour' }. */
+export function neighbourDialogue(job, R) {
+  const vars = { name: job.customer.name, call2: 'Bu' };
+  return { stage: 'neighbour', speaker: 'neighbour', line: fill(R.pick(TWIST.neighbourOpen), vars),
+    choices: Object.entries(TWIST.neighbourChoices).map(([k, t]) => ({ key: `n:${k}`, text: fill(t, vars) })), situation: situation(job) };
+}
+export function neighbourReply(key) { const [line, rating] = TWIST.neighbourReply[key.slice(2)]; return { line, rating, cash: 0, refused: false }; }
+export function twistLine(kind, sub, job, R, extra = {}) {
+  const t = TWIST[kind][sub];
+  return fill(Array.isArray(t) ? R.pick(t) : t, { call: job.customer.call, name: job.customer.name, ...extra });
+}
+export function movedLine(job, R) { return fill(R.pick(TWIST.moved), { title: job.address.title }); }
+export function callLine(job, R) {
+  const house = /^(res|kmp):/.test(job.address.id); // "rumahnya pagar hijau" only makes sense for houses
+  const pool = house ? CALLS[job.personality] : CALLS.buru;
+  return fill(R.pick(pool), { detail: (job.address.detail || '').replace(/^Rumah /, '').toLowerCase() });
+}
 
 export const rupiah = (v) => `Rp ${Math.round(v).toLocaleString('id-ID')}`;
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
@@ -113,10 +187,10 @@ export function openDialogue(job, R) {
   if (sit === 'broken') keys = ['sorryBroken', 'beg'];
   else if (job.cod) {
     line = `${line} ${fill(R.pick(COD_ASK), vars)}`;
-    return { line: fill(line, vars), choices: codChoices(job, R).map((ch) => ({ key: ch.key, text: `Kembaliannya ${rupiah(ch.change)}, ${c.call}.`, change: ch.change })), situation: sit };
+    return { line: fill(line, vars), choices: codChoices(job, R).map((ch) => ({ key: ch.key, text: `Kembaliannya ${rupiah(ch.change)}, ${c.call}.`, change: ch.change })), situation: sit, stage: 'final' };
   } else if (sit === 'ok') keys = ['quick', 'chat', 'photo'];
   else keys = ['quick', 'chat', sit === 'late' ? 'sorryLate' : 'sorryDamage'];
-  return { line: fill(line, vars), choices: keys.map((k) => ({ key: k, text: fill(CHOICES[k], vars) })), situation: sit };
+  return { line: fill(line, vars), choices: keys.map((k) => ({ key: k, text: fill(CHOICES[k], vars) })), situation: sit, stage: 'final' };
 }
 
 /** Three change amounts (right, too much, too little), shuffled deterministically. */
@@ -146,4 +220,4 @@ export function reply(job, key, R) {
 }
 
 // Exposed for tests (every personality x situation has lines; every template fills).
-export const _tables = { OPENING, CHOICES, REPLY, COD_ASK, COD_REPLY, SPECIAL_OK, FRAGILE_OK, REFUSE };
+export const _tables = { OPENING, CHOICES, REPLY, COD_ASK, COD_REPLY, SPECIAL_OK, FRAGILE_OK, REFUSE, TWIST, CALLS };

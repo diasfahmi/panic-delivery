@@ -24,6 +24,12 @@ import { JobSystem } from './delivery/jobs.js';
 import { PACKAGE_TYPES, cargoTune } from './delivery/packages.js';
 import { loadProfile, saveProfile, recordResult, avgRating } from './core/profile.js';
 import { createMarkers } from './render/markers.js';
+import { Traffic } from './npc/traffic.js';
+import { Pedestrians, PED_TUNE } from './npc/pedestrians.js';
+import { COMPANIES, say } from './npc/npcLines.js';
+import { createNpcRenderer } from './render/npcRender.js';
+import { createBubbles } from './ui/bubbles.js';
+import { rupiah } from './delivery/dialogue.js';
 
 const SIM_DT = 1 / 60;
 const INTERP = ['x', 'z', 'y', 'lean', 'pitch', 'steer', 'wheelAngle'];
@@ -32,6 +38,7 @@ const fill = (str, vars) => str.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== und
 const SHIRTS = [0xff8fa3, 0x8ecae6, 0xffd166, 0x95d5b2, 0xcdb4db, 0xf4a261, 0xbde0fe, 0xe9edc9];
 const hashStr = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 const BIKE_EVENTS_THAT_DAMAGE = new Set(['crash', 'bump', 'pothole', 'land']);
+const COMPANY = Object.fromEntries(COMPANIES.map((c) => [c.key, c]));
 
 export class Game {
   constructor(canvas) {
@@ -67,6 +74,11 @@ export class Game {
     this.newJobs((Math.random() * 1e9) >>> 0);
     this.profile = loadProfile();
     this.markers = createMarkers(this.gfx.scene);
+    // The living city: traffic, rival couriers, pedestrians (seeded: the same town every visit).
+    this.traffic = new Traffic({ plan: this.plan, world: this.world, seed: 7, addresses: this.addresses, avoid: this.plan.spawn });
+    this.peds = new Pedestrians({ plan: this.plan, world: this.world, seed: 7, addresses: this.addresses, avoid: this.plan.spawn });
+    this.npcRender = createNpcRenderer(this.gfx.scene, this.traffic, this.peds);
+    this.bubbles = createBubbles(document.getElementById('app'));
     this.chase.shakeScale = this.settings.shake;
     this.setQuality(startQuality);
     this.ui = new UI(this);
@@ -163,6 +175,7 @@ export class Game {
     if (!(dt > 0)) dt = 0;
     dt = Math.min(dt, 0.1);
     this.handleActions();
+    if (this.state === 'menu') this.npcStep(dt, null); // attract mode: the town keeps moving
     if (this.state === 'playing') {
       this.acc += dt;
       let steps = 0;
@@ -284,7 +297,23 @@ export class Game {
   cancelDialog() { if (this.state === 'dialog') { this.dialogJob = null; this.sfx('close'); this.resume(); } }
   chooseReply(key) {
     if (this.state !== 'dialog' || !this.dialogJob) return null;
-    const res = this.jobs.complete(this.dialogJob, key);
+    const job = this.dialogJob;
+    if (key === 'phone') this.sfx('phoneRing');
+    const r = this.jobs.answer(job, key);
+    if (r.dialogue) { // the conversation goes on (twist -> handoff)
+      this.dialog = r.dialogue;
+      this.ui.dialog(job, this.dialog, (k) => this.chooseReply(k));
+      this.sfx('hmm'); this.log(`dialog:${r.dialogue.stage}`);
+      return r;
+    }
+    if (r.reroute) { // drive to another address (neighbour / the right house)
+      this.dialogJob = null;
+      this.sfx('jobAccept'); this.log('reroute');
+      this.resume();
+      this.ui.toast(r.reroute.line, 'info', 3600);
+      return r;
+    }
+    const res = r.result;
     this.dialogJob = null;
     recordResult(this.profile, res);
     saveProfile(this.profile);
@@ -312,6 +341,12 @@ export class Game {
       case 'broken': this.sfx('pkgBroken'); this.ui.toast(ID.toast.broken, 'bad', 1800); break;
       case 'timeLow': this.sfx('timeLow'); this.ui.toast(ID.toast.timeLow, 'bad', 1800); break;
       case 'late': this.sfx('timeLow', { pitch: 0.8 }); this.ui.toast(ID.toast.late, 'bad', 2200); break;
+      case 'call': // the customer rings (impatient, or with a new address)
+        this.sfx('phoneRing');
+        this.log(`call:${e.kind}`);
+        this.ui.toast(fill(ID.toast.call, { name: e.job.customer.name, line: e.line }), 'info', 4200);
+        if (e.kind === 'moved') setTimeout(() => this.ui.toast(fill(ID.toast.moved, { title: e.job.address.title, sec: e.extra }), 'info', 3200), 4300);
+        break;
       default: break;
     }
   }
@@ -336,7 +371,57 @@ export class Game {
       if (BIKE_EVENTS_THAT_DAMAGE.has(e.type)) for (const d of this.jobs.hit(e)) { this.onJobEvent(d); types.push(d.type); }
     }
     for (const e of this.jobs.update(dt)) { this.onJobEvent(e); types.push(e.type); }
+    for (const t of this.npcStep(dt, this.bike)) types.push(t);
     return types;
+  }
+
+  /** Advance traffic and pedestrians (bike = null in the menu). Returns event names for tests. */
+  npcStep(dt, bike) {
+    const out = [];
+    for (const e of this.traffic.update(dt, bike, this.peds.peds)) { this.onNpcEvent(e, 'car'); out.push(`npc:${e.type}`); }
+    for (const e of this.peds.update(dt, bike)) { this.onNpcEvent(e, 'ped'); out.push(`ped:${e.type}`); }
+    return out;
+  }
+
+  onNpcEvent(e, src) {
+    const who = e.v || e.ped, at = { x: who.x, y: 1, z: who.z };
+    const playing = this.state === 'playing';
+    const bubble = (text, cls) => this.bubbles.say(who, text, { h: e.v ? (e.v.kind === 'car' ? 2.3 : 2.4) : (who.kid ? 1.6 : 2.25), cls,
+      color: e.v && e.v.company ? COMPANY[e.v.company].css : undefined });
+    if (!playing) { if (e.type === 'line' && e.text) bubble(e.text, 'rival'); return; } // menu: chatter only
+    this.log(`${src === 'car' ? 'npc' : 'ped'}:${e.type}`);
+    switch (src === 'car' ? e.type : `ped:${e.type}`) {
+      case 'honk': this.sfx(e.v.kind === 'car' ? 'carHorn' : 'motoHorn', { at, maxPerSound: 2, minInterval: 0.3 }); break;
+      case 'line': bubble(e.text, e.v.kind === 'rival' ? 'rival' : ''); break;
+      case 'overtake': bubble(e.text, 'rival'); this.sfx('motoHorn', { at, vol: 0.8 }); break;
+      case 'brakePed': bubble(say('brakePed'), ''); break;
+      case 'passBy': this.sfx('npcPass', { at, vol: Math.min(1, e.relSpeed / 16), pitch: e.v.kind === 'car' ? 0.8 : 1.1, maxPerSound: 2 }); break;
+      case 'nearMiss':
+        this.sfx('npcPass', { at, vol: 1, maxPerSound: 2 }); this.sfx('nearMiss', { minInterval: 1 });
+        this.ui.toast(pick(ID.nearMissLines), '', 1000);
+        break;
+      case 'hit': { // the player rode into a vehicle: same as hitting a wall, plus an angry driver
+        const crash = { type: 'crash', impact: e.impact, hard: e.hard };
+        this.onEvent(crash);
+        for (const d of this.jobs.hit(crash)) this.onJobEvent(d);
+        bubble(e.text, 'angry');
+        if (e.impact > 4) this.sfx(e.v.kind === 'car' ? 'carHorn' : 'motoHorn', { at, minInterval: 0.5 });
+        break;
+      }
+      case 'ped:dodge': this.sfx('yelp', { at, maxPerSound: 2, minInterval: 0.2 }); if (e.text) bubble(e.text, ''); break;
+      case 'ped:hit': {
+        this.sfx('pedOof', { at });
+        this.chase.addShake(0.4);
+        bubble(e.text, 'angry');
+        const fine = Math.min(PED_TUNE.fine, this.profile.money);
+        this.profile.money -= fine; saveProfile(this.profile);
+        this.ui.toast(fine > 0 ? fill(ID.toast.fine, { money: rupiah(fine) }) : ID.toast.fineBroke, 'bad', 2200);
+        for (const d of this.jobs.hit({ type: 'crash', impact: e.speed * 0.5, hard: false })) this.onJobEvent(d);
+        break;
+      }
+      case 'ped:getUp': case 'ped:greet': bubble(e.text, ''); break;
+      default: break;
+    }
   }
 
   onEvent(e) {
@@ -394,13 +479,18 @@ export class Game {
     const showMarks = this.state !== 'menu';
     let cust = null;
     const dj = this.dialogJob || (target.kind === 'drop' ? target.job : null);
-    if (dj && Math.hypot(dj.address.door.x - v.x, dj.address.door.z - v.z) < 45) {
-      cust = { x: dj.address.door.x, z: dj.address.door.z, key: dj.id, tint: SHIRTS[hashStr(dj.customer.name) % SHIRTS.length] };
+    const nobodyHome = dj && dj.twist === 'absent' && !dj.twistDone; // until they answer the phone
+    if (dj && !nobodyHome && Math.hypot(dj.address.door.x - v.x, dj.address.door.z - v.z) < 45) {
+      const who = dj.neighbour ? dj.address.id : dj.customer.name; // the neighbour is someone else
+      cust = { x: dj.address.door.x, z: dj.address.door.z, key: `${dj.id}:${who}`, tint: SHIRTS[hashStr(who) % SHIRTS.length] };
     }
     const tcol = target.kind === 'drop' ? PACKAGE_TYPES[target.job.type].hex : undefined;
     this.markers.update(dt, showMarks ? { ...target, color: tcol } : null, v, showMarks ? cust : null, v.gy);
+    this.npcRender.update(dt, this.state === 'playing' ? alpha : 1);
     this.gfx.follow(v.x, v.z);
     this.gfx.renderer.render(this.gfx.scene, this.gfx.camera);
+    this.bubbles.layer.classList.toggle('hidden', this.state !== 'playing' && this.state !== 'menu');
+    this.bubbles.update(dt, this.gfx.camera, this.canvas.clientWidth, this.canvas.clientHeight);
 
     // Audio follows the camera (listener) and the bike (engine).
     const cam = this.gfx.camera, fx = Math.sin(this.chase.yaw), fz = Math.cos(this.chase.yaw);

@@ -29,6 +29,19 @@ npm test             # every automated test (needs Chrome or Edge installed)
 
 Your wallet and rating are saved on this device.
 
+### Kota Santara is alive
+
+- **Traffic drives on the left**, like in Indonesia: cars, vans and motorbikes. They brake for you, honk if you block them, and overtake if you dawdle.
+- **Rival couriers** from three made-up companies (PETIR KIRIM, SIPUT XPRESS, KIRIM KUY) load up at their roadside depots, drop parcels around town, and overtake you with a taunt.
+- **Pedestrians** walk the pavements, the market and the kampung alleys, and cross roads. Ride at them fast and they jump aside. Hit one and you pay Rp 5.000 *ganti rugi*.
+- Hitting a vehicle is a crash: it damages your cargo, and the driver shouts at you.
+- **Customers don't always cooperate:**
+  - Nobody home: phone them, leave it with the neighbour, or leave it at the gate (risky for your rating).
+  - "Bentar ya, Mas!": waiting costs time on every package, and rushing them costs rating.
+  - "Lho, kok rumah saya?": wrong house, the right one is next door.
+  - A phone call on the way changes the address: you get more time and +20% pay.
+  - Impatient customers ring to ask where you are.
+
 | Package | What changes |
 | --- | --- |
 | Paket Biasa | Nothing special. Don't crash |

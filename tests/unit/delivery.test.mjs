@@ -214,12 +214,12 @@ test('tracking cycles through carried jobs', () => {
 });
 
 /** Accept + pick up one job of a type, then set its state for the handoff. */
-function carry(type, { condition = 100, remaining = null, personality = 'ramah', seed = 8 } = {}) {
+function carry(type, { condition = 100, remaining = null, personality = 'ramah', seed = 8, twist = null } = {}) {
   const J = mkJobs(seed);
   J.offers = [J.makeOffer(type)];
   const job = J.accept(J.offers[0].id);
   J.pickUp();
-  job.condition = condition; job.personality = personality;
+  job.condition = condition; job.personality = personality; job.twist = twist; // twists have their own tests (npc.test.mjs)
   if (remaining !== null) job.remaining = remaining;
   return { J, job };
 }

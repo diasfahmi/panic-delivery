@@ -232,4 +232,92 @@ export const SFX = {
       o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 2.2);
     },
   },
+  // ---- Phase 3: city NPCs
+  carHorn: { // a car's "tet-teeet": lower, fuller than the scooter horn
+    dur: 0.6, vary: 0.04,
+    play(a, out, t, { pitch, vol }) {
+      const f = a.filter('lowpass', 1500, 0.8), g = a.gain();
+      for (const fr of [311, 392, 466]) { const o = a.osc('sawtooth', fr * pitch, t); o.connect(f); o.start(t); o.stop(t + 0.55); }
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.01);
+      g.gain.setValueAtTime(0.16 * vol, t + 0.1); g.gain.linearRampToValueAtTime(0.02 * vol, t + 0.13);
+      g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.17); g.gain.setValueAtTime(0.16 * vol, t + 0.46); g.gain.linearRampToValueAtTime(0.0001, t + 0.52);
+      f.connect(g).connect(out);
+    },
+  },
+  motoHorn: { // another scooter's "tin tin!"
+    dur: 0.4, vary: 0.06,
+    play(a, out, t, { pitch, vol }) { for (let i = 0; i < 2; i++) SFX.horn.play(a, out, t + i * 0.17, { pitch: pitch * 1.18, vol: vol * 0.7 }); },
+  },
+  npcPass: { // a vehicle whooshing past close by (Doppler-ish: pitch falls as it goes)
+    dur: 1.2, vary: 0.08,
+    play(a, out, t, { pitch, vol }) {
+      const o = a.osc('sawtooth', 150 * pitch, t), f = a.filter('lowpass', 900, 1.2), g = a.gain();
+      o.frequency.linearRampToValueAtTime(165 * pitch, t + 0.35); o.frequency.exponentialRampToValueAtTime(95 * pitch, t + 1.1);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 1.2);
+      noiseHit(a, out, t + 0.2, 'bandpass', 900, 0.8, 0.6, 0.12 * vol, 300); // wind
+    },
+  },
+  nearMiss: { // comedy slide whistle up + "whoosh"
+    dur: 0.6,
+    play(a, out, t, { pitch, vol }) {
+      tone(a, out, t, 'sine', 500 * pitch, 0.42, 0.12 * vol, 1500 * pitch, 0.02);
+      noiseHit(a, out, t, 'bandpass', 1800, 1.2, 0.35, 0.16 * vol, 500);
+    },
+  },
+  yelp: { // a pedestrian's startled "eh!": quick rising voice glide
+    dur: 0.3, vary: 0.2,
+    play(a, out, t, { pitch, vol }) {
+      const o = a.osc('sawtooth', 260 * pitch, t), f = a.filter('bandpass', 1100 * pitch, 2.5), g = a.gain();
+      o.frequency.exponentialRampToValueAtTime(520 * pitch, t + 0.16);
+      a.env(g, t, 0.14 * vol, 0.01, 0.2);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.25);
+    },
+  },
+  pedOof: { // "aduh!": falling voice + body thump + comedy boing
+    dur: 0.7, vary: 0.12,
+    play(a, out, t, { pitch, vol }) {
+      const o = a.osc('sawtooth', 330 * pitch, t), f = a.filter('bandpass', 800 * pitch, 2), g = a.gain();
+      o.frequency.exponentialRampToValueAtTime(150 * pitch, t + 0.3);
+      a.env(g, t, 0.16 * vol, 0.01, 0.32);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.36);
+      thump(a, out, t + 0.12, 110, 45, 0.2, 0.5 * vol);
+      tone(a, out, t + 0.2, 'sine', 180 * pitch, 0.35, 0.1 * vol, 420 * pitch); // boing
+    },
+  },
+  phoneRing: { // a cheap phone ringtone: two warbling bursts
+    dur: 1.1, vary: 0,
+    play(a, out, t, { vol }) {
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 8; i++) tone(a, out, t + k * 0.5 + i * 0.045, 'square', i % 2 ? 1320 : 1760, 0.04, 0.05 * vol);
+    },
+  },
+  chatter: { // warung talk: a few overlapping voice-like syllables (ambience)
+    dur: 1.4, bus: 'env', vary: 0.15,
+    play(a, out, t, { pitch, vol }) {
+      for (let i = 0; i < 7; i++) {
+        const st = t + i * 0.16 + Math.random() * 0.08, f0 = (140 + Math.random() * 120) * pitch;
+        const o = a.osc('sawtooth', f0, st), f = a.filter('bandpass', 500 + Math.random() * 900, 3), g = a.gain();
+        o.frequency.linearRampToValueAtTime(f0 * (0.85 + Math.random() * 0.4), st + 0.12);
+        a.env(g, st, 0.05 * vol, 0.02, 0.12);
+        o.connect(f).connect(g).connect(out); o.start(st); o.stop(st + 0.18);
+      }
+      if (Math.random() < 0.4) tone(a, out, t + 0.9, 'triangle', 420 * pitch, 0.25, 0.04 * vol, 300 * pitch); // a laugh-ish drop
+    },
+  },
+  vendorCall: { // a market seller's long sing-song call ("sayuuur...")
+    dur: 1.3, bus: 'env', vary: 0.1,
+    play(a, out, t, { pitch, vol }) {
+      const o = a.osc('sawtooth', 240 * pitch, t), f = a.filter('bandpass', 900, 2.5), g = a.gain();
+      o.frequency.linearRampToValueAtTime(300 * pitch, t + 0.25); o.frequency.setValueAtTime(300 * pitch, t + 0.7); o.frequency.linearRampToValueAtTime(220 * pitch, t + 1.1);
+      f.frequency.linearRampToValueAtTime(650, t + 1.1);
+      a.env(g, t, 0.08 * vol, 0.06, 1.1, 'lin');
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 1.25);
+    },
+  },
+  clatter: { // market activity: crates, scales, plastic bags
+    dur: 0.6, bus: 'env', vary: 0.2,
+    play(a, out, t, { pitch, vol }) {
+      for (let i = 0; i < 4; i++) noiseHit(a, out, t + i * 0.09 + Math.random() * 0.05, 'bandpass', (1400 + Math.random() * 1800) * pitch, 4, 0.05, 0.1 * vol);
+    },
+  },
 };

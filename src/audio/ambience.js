@@ -1,12 +1,13 @@
 // Contextual city ambience on the env bus: looping beds (traffic rumble, market crowd) mixed by the
 // part of town the player is in, plus occasional positioned one-shots (birds, chickens, far horns,
-// passing motorbikes) placed around the listener so distant sounds feel distant.
+// passing motorbikes, warung chatter, market sellers) placed around the listener so distant sounds
+// feel distant. Real NPC vehicles nearby add their own horns and pass-bys (game.js).
 const MIX = { // bed levels + one-shot table per area key
   road: { traffic: 1, crowd: 0.1, shots: [['farHorn', 0.5], ['passBy', 0.5]] },
-  downtown: { traffic: 1, crowd: 0.15, shots: [['farHorn', 0.7], ['passBy', 0.3]] },
-  market: { traffic: 0.45, crowd: 1, shots: [['passBy', 0.3], ['farHorn', 0.2], ['cluck', 0.1]] },
-  kampung: { traffic: 0.25, crowd: 0.12, shots: [['chirp', 0.4], ['cluck', 0.35], ['passBy', 0.25]] },
-  residential: { traffic: 0.3, crowd: 0.05, shots: [['chirp', 0.5], ['bark', 0.25], ['passBy', 0.25]] },
+  downtown: { traffic: 1, crowd: 0.15, shots: [['farHorn', 0.6], ['passBy', 0.25], ['chatter', 0.15]] },
+  market: { traffic: 0.45, crowd: 1, shots: [['vendorCall', 0.3], ['clatter', 0.25], ['chatter', 0.2], ['farHorn', 0.15], ['cluck', 0.1]] },
+  kampung: { traffic: 0.25, crowd: 0.12, shots: [['chirp', 0.3], ['cluck', 0.25], ['chatter', 0.3], ['passBy', 0.15]] },
+  residential: { traffic: 0.3, crowd: 0.05, shots: [['chirp', 0.45], ['bark', 0.25], ['chatter', 0.1], ['passBy', 0.2]] },
   hub: { traffic: 0.55, crowd: 0.2, shots: [['passBy', 0.6], ['farHorn', 0.4]] },
 };
 

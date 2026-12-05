@@ -18,7 +18,7 @@ function boot() {
 
   // Debug / test hooks. Harmless in a single-player game; used by the automated tests.
   window.PD3 = {
-    version: '3.0.0-alpha.2',
+    version: '3.0.0-alpha.3',
     game,
     debug: {
       drive(state) { game.input.override = state; },
@@ -42,7 +42,12 @@ function boot() {
         slots: game.jobs.usedSlots(), profile: { ...game.profile }, tune: { maxSpeed: game.bike.tune.maxSpeed, radius: game.bike.tune.radius },
       }),
       /** Replace the board with offers of the given types (tests). */
-      offers(types, seed = 5) { game.newJobs(seed); game.jobs.offers = types.map((t) => game.jobs.makeOffer(t)); },
+      offers(types, seed = 5, twist = null) { game.newJobs(seed); game.jobs.offers = types.map((t) => Object.assign(game.jobs.makeOffer(t), { twist })); },
+      /** Living city state, as plain data. */
+      npcs: () => ({
+        vehicles: game.traffic.snapshot(), peds: game.peds.snapshot(),
+        depots: Object.fromEntries(Object.entries(game.traffic.depots).map(([k, d]) => [k, d.booth])), bubbles: game.bubbles.active(),
+      }),
       bike: () => ({ ...game.bike, tune: undefined }),
       stats: () => ({ fps: game.frames.fps, calls: game.gfx.renderer.info.render.calls, triangles: game.gfx.renderer.info.render.triangles, quality: game.gfx.quality, cityTriangles: game.cityTriangles }),
       /** Average brightness + variance of the rendered frame (detects a blank canvas). */

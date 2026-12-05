@@ -32,14 +32,15 @@ The owner describes a feature, then:
 ## Where things are
 
 - 3D:
-  - Simulation is pure JS in `src/world`, `src/delivery` and `src/vehicle/motorbike.js` (no Three.js, no DOM), and has unit tests.
-  - Driving numbers are in `BIKE_TUNE`. Delivery balance is in `JOB_TUNE` (jobs.js), `PACKAGE_TYPES` and `DAMAGE_TUNE` (packages.js); customer lines are in `dialogue.js`.
+  - Simulation is pure JS in `src/world`, `src/delivery`, `src/npc` and `src/vehicle/motorbike.js` (no Three.js, no DOM), and has unit tests.
+  - Driving numbers are in `BIKE_TUNE`. Delivery balance is in `JOB_TUNE` (jobs.js, including twist odds), `PACKAGE_TYPES` and `DAMAGE_TUNE` (packages.js); customer lines are in `dialogue.js`.
+  - City life: `TRAFFIC_TUNE` (traffic.js), `PED_TUNE` (pedestrians.js), NPC lines and the fictional rival companies in `npcLines.js`. The road graph (`ROAD_LINES` in roads.js) must match the streets in cityPlan.js.
   - The courier's wallet is local only (`localStorage` key `pd3-profile`) until Phase 5.
   - UI strings are Indonesian, in `src/core/i18n.js`.
   - All sound goes through `AudioManager.play()`.
 - 3D tests:
   - `tests/unit/*.test.mjs` (`node --test`).
-  - `tests/e2e/drive.test.cjs` and `tests/e2e/delivery.test.cjs` (headless Chrome, driven through `window.PD3.debug`). Set `SHOTS_DIR` to a folder outside the repo to get screenshots.
+  - `tests/e2e/drive.test.cjs`, `delivery.test.cjs` and `city.test.cjs` (headless Chrome, driven through `window.PD3.debug`). Set `SHOTS_DIR` to a folder outside the repo to get screenshots.
 - Classic gameplay numbers: `classic/js/tuning.js` (`PD.TUNE`). Level time and goal: `LEVEL` in `classic/js/game.js`.
 - If classic scoring changes, re-check the `submit_run` limits in the migration (see docs/SUPABASE.md), or real scores get rejected.
 - Backend client: `classic/js/backend.js`. It must never throw or block gameplay.

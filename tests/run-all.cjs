@@ -20,6 +20,7 @@ if (!only) {
   if (built) {
     results.push(['e2e 3D drive', run('3D end-to-end: driving', ['tests/e2e/drive.test.cjs'])]);
     results.push(['e2e 3D delivery', run('3D end-to-end: deliveries', ['tests/e2e/delivery.test.cjs'])]);
+    results.push(['e2e 3D city', run('3D end-to-end: living city', ['tests/e2e/city.test.cjs'])]);
   }
 }
 if (!only || only === 'classic') {
