@@ -1,0 +1,4 @@
+// Runtime config. This committed copy is intentionally EMPTY so the game runs offline
+// (e.g. straight from file://). `npm run build` writes a filled-in copy into dist/js/config.js
+// from the SUPABASE_URL / SUPABASE_ANON_KEY environment variables. Never put secrets here.
+window.PD_CONFIG = { supabaseUrl: '', supabaseAnonKey: '' };
