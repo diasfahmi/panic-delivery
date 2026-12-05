@@ -10,7 +10,7 @@
         hud: $('hud'), score: $('hud-score'), streak: $('hud-streak'), timer: $('hud-timer'), timerCard: $('hud-timer-card'),
         goal: $('hud-goal'), pips: $('hud-pips'), pkgs: $('hud-packages'), ticker: $('hud-ticker'), hint: $('hud-hint'),
         start: $('screen-start'), pause: $('screen-pause'), results: $('screen-results'), banner: $('end-banner'),
-        mute: $('btn-mute'),
+        mute: $('btn-mute'), board: $('screen-board'),
         combo: $('hud-combo'), comboMult: $('hud-combo-mult'), comboN: $('hud-combo-n'), comboBar: $('hud-combo-bar'),
         event: $('hud-event'), eventTag: $('hud-event-tag'), eventTitle: $('hud-event-title'), eventBar: $('hud-event-bar'),
         dash: $('hud-dash'), dashFill: $('hud-dash-fill'), dashLabel: $('hud-dash-label'),
@@ -30,6 +30,7 @@
         b.blur();
       }));
       syncShake();
+      this.initOnline(game);
       return this;
     },
 
@@ -45,6 +46,7 @@
       e.start.classList.toggle('hidden', state !== 'start');
       e.pause.classList.toggle('hidden', state !== 'paused');
       e.results.classList.toggle('hidden', state !== 'results');
+      e.board.classList.toggle('hidden', state !== 'board');
       e.hud.classList.toggle('hidden', !['playing', 'paused', 'ending'].includes(state));
       e.banner.classList.toggle('hidden', state !== 'ending');
       if (state === 'ending') {
@@ -150,6 +152,97 @@
       else if (p.packages.length && g.delivered === 0) hint = 'Follow the colored arrows to the doors · <kbd>SPACE</kbd> to dash (risky!)';
       else if (!p.packages.length && !g.loose.length) hint = 'Empty-handed! Back to the depot for more';
       if (hint !== this.lastHint) { this.lastHint = hint; e.hint.innerHTML = hint; e.hint.classList.toggle('hidden', !hint); }
+    },
+
+    // ---------------------------------------------------------- online (Supabase)
+    initOnline(game) {
+      const B = PD.Backend, e = this.el;
+      Object.assign(e, {
+        profileBox: $('profile-box'), profileView: $('profile-view'), profileName: $('profile-name'),
+        nickForm: $('nick-form'), nickInput: $('nick-input'), nickMsg: $('nick-msg'),
+        boardMe: $('board-me'), boardStatus: $('board-status'), boardTable: $('board-table'), boardRows: $('board-rows'),
+        boardNickForm: $('board-nick-form'), boardNickInput: $('board-nick-input'), boardNickMsg: $('board-nick-msg'),
+        online: $('res-online'),
+      });
+      $('btn-nick-edit').addEventListener('click', () => { e.nickInput.value = B.nickname || ''; this.renderProfile(true); e.nickInput.focus(); });
+      const submitNick = async (input, msg, after) => {
+        const name = input.value.trim();
+        if (!B.validNickname(name)) { this.msg(msg, 'Use 3-16 letters, numbers, spaces, . _ -', 'err'); return; }
+        this.msg(msg, 'Saving...', '');
+        const r = await B.setNickname(name);
+        input.blur();
+        if (r.ok) this.msg(msg, `Saved! Good luck, ${name}.`, 'ok');
+        else if (r.code === 'disabled') this.msg(msg, 'Saved on this device.', 'ok');
+        else this.msg(msg, `Saved on this device. We'll sync when the server is reachable (${r.message || r.code}).`, 'err');
+        if (B.pending) await B.flush();
+        if (after) after();
+      };
+      e.nickForm.addEventListener('submit', (ev) => { ev.preventDefault(); submitNick(e.nickInput, e.nickMsg, () => this.renderProfile()); });
+      e.boardNickForm.addEventListener('submit', (ev) => { ev.preventDefault(); submitNick(e.boardNickInput, e.boardNickMsg, () => { this.renderProfile(); this.loadBoard(); }); });
+      document.querySelectorAll('.btn-board').forEach((b) => b.addEventListener('click', () => { PD.Sfx.click(); b.blur(); game.openBoard(); }));
+      $('btn-board-close').addEventListener('click', () => game.closeBoard());
+      $('btn-board-refresh').addEventListener('click', (ev) => { ev.currentTarget.blur(); this.loadBoard(); });
+      this.renderProfile();
+      // Upload anything left over from an earlier offline session.
+      if (B.enabled && B.nickname && B.pending) B.flush();
+    },
+
+    msg(el, text, kind) { el.textContent = text; el.className = `small ${kind ? 'msg-' + kind : ''}`; },
+
+    renderProfile(editing) {
+      const B = PD.Backend, e = this.el;
+      e.profileBox.classList.toggle('hidden', !B.enabled);
+      if (!B.enabled) return;
+      const named = !!B.nickname && !editing;
+      e.profileView.classList.toggle('hidden', !named);
+      e.nickForm.classList.toggle('hidden', named);
+      if (named) e.profileName.textContent = B.nickname;
+    },
+
+    async loadBoard() {
+      const B = PD.Backend, e = this.el, seq = (this.boardSeq = (this.boardSeq || 0) + 1);
+      e.boardNickForm.classList.toggle('hidden', !B.enabled || !!B.nickname);
+      e.boardTable.classList.add('hidden');
+      e.boardStatus.className = 'board-status';
+      if (!B.enabled) { e.boardMe.innerHTML = ''; e.boardStatus.textContent = 'The leaderboard is offline in this version of the game. Your best score is still saved on this device.'; return; }
+      e.boardStatus.textContent = 'Loading leaderboard...';
+      const [lb, me] = await Promise.all([B.leaderboard(20), B.nickname ? B.profile() : Promise.resolve(null)]);
+      if (seq !== this.boardSeq) return; // a newer refresh is in flight
+      // Your stats.
+      const p = me && me.ok && me.profile;
+      const pend = B.pending ? `<div class="who"><small>WAITING TO UPLOAD</small><b>${B.pending} score(s)</b></div>` : '';
+      if (p) {
+        e.boardMe.innerHTML = `<div class="who"><small>YOU</small><b>${esc(p.nickname)}</b><small>${p.rank ? `RANK #${p.rank}` : 'NOT RANKED YET'}</small></div>
+          <div><small>BEST SCORE</small><b>${p.best_score}</b></div><div><small>GAMES PLAYED</small><b>${p.games_played}</b></div><div><small>SHIFTS COMPLETED</small><b>${p.shifts_completed}</b></div>
+          <div><small>PACKAGES DELIVERED</small><b>${p.total_delivered}</b></div><div><small>BEST SHIFT</small><b>${p.best_delivered} / ${PD.LEVEL.goal}</b></div><div><small>BEST STARS</small><b>${'★'.repeat(p.best_stars) || '—'}</b></div>${pend}`;
+      } else e.boardMe.innerHTML = B.nickname ? `<div class="who"><small>YOU</small><b>${esc(B.nickname)}</b><small>NO SHIFTS UPLOADED YET</small></div>${pend}` : pend;
+      // Rankings.
+      if (!lb.ok) {
+        e.boardStatus.className = 'board-status err';
+        e.boardStatus.textContent = `Couldn't reach the leaderboard (${lb.message || 'unknown error'}). Your scores are safe on this device. Try Refresh.`;
+        return;
+      }
+      if (!lb.rows.length) { e.boardStatus.textContent = 'No scores yet. Finish a shift and be the first!'; return; }
+      e.boardStatus.textContent = '';
+      e.boardRows.innerHTML = lb.rows.map((r) => `<tr class="${r.is_me ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.nickname)}${r.is_me ? ' (you)' : ''}</td><td>${r.best_score}</td><td>${r.total_delivered}</td><td>${r.best_delivered}/${PD.LEVEL.goal} ${'★'.repeat(r.best_stars)}</td></tr>`).join('');
+      e.boardTable.classList.remove('hidden');
+    },
+
+    // Results-screen line showing what happened to the online score.
+    online(kind, text) {
+      const el = this.el.online;
+      el.classList.toggle('hidden', !text);
+      el.className = `online-status ${kind}${text ? '' : ' hidden'}`;
+      el.textContent = text || '';
+    },
+
+    onSubmit(r) {
+      if (!r || r.code === 'disabled') return this.online('', '');
+      if (r.ok) return this.online('ok', `Score saved online! Global rank #${r.rank}${r.new_best ? ' · new online best!' : ''}`);
+      if (r.code === 'no-nickname') return this.online('warn', 'Pick a nickname (Leaderboard button) to put this score on the global leaderboard.');
+      if (r.code === 'rejected') return this.online('err', `The server didn't accept this run (${r.message}).`);
+      if (r.code === '53400') return this.online('warn', 'Saved on this device. Uploading again in a moment...');
+      return this.online('warn', "Offline right now: score saved on this device and will upload automatically later.");
     },
 
     showResults(r) {

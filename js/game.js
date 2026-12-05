@@ -100,6 +100,17 @@
       this.player.speak("Let's gooo!", 1.5);
     }
 
+    // Leaderboard screen, reachable from the start and results screens.
+    openBoard() {
+      if (this.state !== 'start' && this.state !== 'results') return;
+      this.boardReturn = this.state; this.state = 'board';
+      this.ui.show('board'); this.ui.loadBoard();
+    }
+    closeBoard() {
+      if (this.state !== 'board') return;
+      this.state = this.boardReturn || 'start'; this.ui.show(this.state);
+    }
+
     togglePause() {
       if (this.state === 'playing') { this.state = 'paused'; this.ui.show('paused'); }
       else if (this.state === 'paused') { this.state = 'playing'; this.ui.show('playing'); }
@@ -126,6 +137,9 @@
         if (this.endT <= 0) { this.state = 'results'; this.ui.showResults(this.results); }
       } else if (this.state === 'results') {
         if (I.hit('Enter', 'KeyR', 'Space')) this.start();
+        this.attract(dt);
+      } else if (this.state === 'board') {
+        if (I.hit('Escape')) this.closeBoard();
         this.attract(dt);
       }
     }
@@ -569,10 +583,20 @@
         won, score: s, timeBonus, stars, rank, newBest, best: this.best,
         delivered: this.delivered, goal: LEVEL.goal, destroyed: this.destroyed, crashes: this.crashes, pristine: this.pristine,
         bumps: this.bumps, carHits: this.carHits, maxStreak: this.maxStreak,
-        events: this.chaos.count, slaps: this.slaps,
+        events: this.chaos.count, slaps: this.slaps, duration: LEVEL.time - Math.max(0, this.time),
         nearMisses: this.nearMisses, cleanDashes: this.cleanDashes, maxCombo: this.maxCombo, stuntPts: this.stuntPts,
       };
       this.state = 'ending'; this.endT = 1.6;
+      // Upload to the global leaderboard in the background; gameplay never waits for it.
+      if (PD.Backend.enabled) {
+        this.ui.online('', 'Uploading score...');
+        const run = this.results;
+        PD.Backend.submitRun(run).then((r) => {
+          if (this.results !== run) return; // a newer shift already finished
+          this.ui.onSubmit(r);
+          if (r && r.code === '53400') setTimeout(() => PD.Backend.flush().then((f) => { const x = f.results[0]; if (x && this.results === run) this.ui.onSubmit(x); }), 22000);
+        });
+      } else this.ui.online('', '');
       if (won) { PD.Sfx.win(); for (let i = 0; i < 4; i++) this.fx.confetti(this.player.x + PD.rand(-120, 120), this.player.y + PD.rand(-80, 80)); }
       else PD.Sfx.lose();
       this.ui.show('ending');

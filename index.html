@@ -46,10 +46,18 @@
           <div><i class="dot chaos"></i><span>Chaos events strike at random. Angry customers chase you!</span></div>
         </div>
         <p class="goal-line">Deliver <b>8 packages</b> in <b>2:30</b>. Faster + less broken = more points.</p>
+        <div id="profile-box" class="profile hidden">
+          <div id="profile-view" class="hidden">Playing as <b id="profile-name"></b> <button id="btn-nick-edit" class="link-btn" type="button">change</button></div>
+          <form id="nick-form" class="nick-form hidden">
+            <label for="nick-input">Courier nickname (for the global leaderboard)</label>
+            <div><input id="nick-input" maxlength="16" placeholder="e.g. Speedy Sam" autocomplete="off" spellcheck="false"><button type="submit" class="small-btn">Save</button></div>
+          </form>
+          <p id="nick-msg" class="small"></p>
+        </div>
         <button id="btn-start" class="big-btn">START SHIFT</button>
         <p class="small">Press <kbd>ENTER</kbd> to start · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
         <p class="small" id="start-best"></p>
-        <button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button>
+        <div class="row-btns"><button class="ghost-btn btn-board" type="button">Leaderboard</button><button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button></div>
       </div>
     </section>
 
@@ -75,8 +83,29 @@
         <div class="final"><small>FINAL SCORE</small><strong id="res-score">0</strong><em id="res-best"></em></div>
         <div id="res-stats"></div>
         <p id="res-note"></p>
+        <p id="res-online" class="online-status hidden"></p>
         <button id="btn-restart" class="big-btn">TRY AGAIN</button>
+        <button class="ghost-btn btn-board" type="button">Leaderboard</button>
         <p class="small">Press <kbd>ENTER</kbd> or <kbd>R</kbd> to restart</p>
+      </div>
+    </section>
+    <!-- Leaderboard + your stats -->
+    <section id="screen-board" class="screen hidden">
+      <div class="panel board">
+        <h2>GLOBAL LEADERBOARD</h2>
+        <div id="board-me" class="board-me"></div>
+        <form id="board-nick-form" class="nick-form hidden">
+          <label for="board-nick-input">Pick a nickname to join the leaderboard</label>
+          <div><input id="board-nick-input" maxlength="16" placeholder="e.g. Speedy Sam" autocomplete="off" spellcheck="false"><button type="submit" class="small-btn">Save</button></div>
+          <p id="board-nick-msg" class="small"></p>
+        </form>
+        <div id="board-status" class="board-status"></div>
+        <table id="board-table" class="hidden">
+          <thead><tr><th>#</th><th>Courier</th><th>Best score</th><th>Deliveries</th><th>Best shift</th></tr></thead>
+          <tbody id="board-rows"></tbody>
+        </table>
+        <div class="row-btns"><button id="btn-board-refresh" class="ghost-btn" type="button">Refresh</button><button id="btn-board-close" class="big-btn small-big" type="button">BACK</button></div>
+        <p class="small"><kbd>ESC</kbd> to go back</p>
       </div>
     </section>
   </main>
@@ -85,6 +114,7 @@
   <script src="js/util.js"></script>
   <script src="js/tuning.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/backend.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/map.js"></script>
   <script src="js/fx.js"></script>
