@@ -132,6 +132,7 @@ h2 { font-size: 3em; font-weight: 900; margin: 0; color: var(--orange); -webkit-
 .dot.depot { background: var(--purple); }
 .dot.dest { background: var(--teal); }
 .dot.boom { background: var(--pink); }
+.dot.chaos { background: #ffd60a; }
 .goal-line { font-weight: 700; margin: 1em 0; }
 .big-btn {
   font: 900 1.5em var(--font); letter-spacing: 0.05em; color: #fff; background: var(--pink);
@@ -180,3 +181,16 @@ h2 { font-size: 3em; font-weight: 900; margin: 0; color: var(--orange); -webkit-
 #hud-dash.ready { opacity: 1; background: #4cc9f0; }
 #hud-dash.ready .dash-bar div { background: #fff; }
 #hud-dash span { min-width: 7.5em; }
+
+/* ---------- V2: chaos event banner ---------- */
+#hud-event {
+  position: absolute; top: 9.3em; left: 50%; transform: translateX(-50%) rotate(-1deg); --ec: #ffbe0b;
+  display: flex; flex-direction: column; align-items: center; min-width: 15em;
+  background: var(--ink); color: #fff; border: 3px solid var(--ec); border-radius: 12px; box-shadow: 0 4px 0 rgba(0,0,0,0.35);
+  padding: 0.3em 1em 0.45em;
+}
+#hud-event small { font-weight: 900; font-size: 0.7em; letter-spacing: 0.14em; color: var(--ec); }
+#hud-event strong { font-size: 1.35em; font-weight: 900; letter-spacing: 0.04em; color: var(--ec); }
+#hud-event.warning { animation: throb 0.35s infinite alternate; }
+.event-bar { width: 100%; height: 0.4em; background: rgba(255,255,255,0.2); border-radius: 99px; margin-top: 0.25em; overflow: hidden; }
+.event-bar div { height: 100%; background: var(--ec); }

@@ -23,5 +23,28 @@
       deliveryGain: 2,    // combo points from a delivery
     },
     streak: { step: 0.25, max: 4 }, // consecutive deliveries without crashing (x2.0 max)
+
+    // Random chaos events: one at a time, always announced `warn` seconds ahead.
+    chaos: {
+      enabled: true,
+      firstDelay: 20,       // seconds into the shift before the first event
+      gap: [14, 22],        // quiet time between events (random in range)
+      warn: 2.0,            // "INCOMING" warning before the effect starts
+      minTimeLeft: 14,      // no new events in the final seconds
+      events: {
+        banana:  { weight: 1, duration: 13, bananas: 8, slicks: 3, slickGrip: 0.22, radius: 420 },
+        angry:   { weight: 1, duration: 11 },
+        wind:    { weight: 1, duration: 13, strength: 70 },
+        traffic: { weight: 1, duration: 14, cars: 5, speed: [165, 205] },
+      },
+    },
+    npc: {
+      noticeSpeed: 170,     // courier speed that makes pedestrians jump
+      angrySpeed: 150,      // chasers are slower than you (walk ~195-225, dash 440)
+      slapPower: 230,       // crash power when an angry customer catches you
+      maxAngry: 2,
+      grumpyAngerChance: 0.6,
+      grumpyAngerTime: 4.5,
+    },
   };
 })(window.PD);

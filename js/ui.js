@@ -12,6 +12,7 @@
         start: $('screen-start'), pause: $('screen-pause'), results: $('screen-results'), banner: $('end-banner'),
         mute: $('btn-mute'),
         combo: $('hud-combo'), comboMult: $('hud-combo-mult'), comboN: $('hud-combo-n'), comboBar: $('hud-combo-bar'),
+        event: $('hud-event'), eventTag: $('hud-event-tag'), eventTitle: $('hud-event-title'), eventBar: $('hud-event-bar'),
         dash: $('hud-dash'), dashFill: $('hud-dash-fill'), dashLabel: $('hud-dash-label'),
       };
       $('btn-start').addEventListener('click', () => { PD.Sfx.click(); game.start(); });
@@ -27,6 +28,7 @@
       this.lastPkgSig = ''; this.lastScore = -1; this.lastTime = -1; this.lastGoal = -1; this.lastCombo = -1; this.lastDashReady = null;
       this.el.pips.innerHTML = Array.from({ length: PD.LEVEL.goal }, () => '<i></i>').join('');
       this.el.ticker.classList.remove('show');
+      this.eventBanner(null);
     },
 
     show(state) {
@@ -53,6 +55,17 @@
       this.tickTimer = setTimeout(() => t.classList.remove('show'), 3200);
     },
 
+    // Chaos event banner: null hides it.
+    eventBanner(ev) {
+      const e = this.el;
+      if (!ev) { e.event.classList.add('hidden'); return; }
+      e.event.classList.remove('hidden');
+      e.event.classList.toggle('warning', ev.phase === 'warning');
+      e.event.style.setProperty('--ec', ev.def.color);
+      e.eventTag.textContent = ev.phase === 'warning' ? 'INCOMING!' : 'CHAOS EVENT';
+      e.eventTitle.textContent = ev.def.title;
+    },
+
     flashScore() {
       const s = this.el.score.parentElement;
       s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
@@ -74,6 +87,9 @@
         }
         e.comboBar.style.width = `${(g.comboT / PD.TUNE.combo.window) * 100}%`;
       } else if (this.lastCombo !== 0) { this.lastCombo = 0; e.combo.classList.add('hidden'); }
+      const cev = g.chaos && g.chaos.current;
+      if (cev && cev.phase === 'active') e.eventBar.style.width = `${Math.max(0, cev.t / cev.duration) * 100}%`;
+      else if (cev) e.eventBar.style.width = '100%';
       const ready = p.dashReady;
       e.dashFill.style.width = `${Math.round(PD.clamp(p.dashCharge, 0, 1) * 100)}%`;
       if (ready !== this.lastDashReady) {
@@ -127,6 +143,8 @@
         ['Packages delivered', `${r.delivered} / ${r.goal}`],
         ['Time bonus', r.won ? `+${r.timeBonus}` : '—'],
         ['Longest streak', r.maxStreak],
+        ['Chaos events survived', r.events],
+        ['Slapped by customers', r.slaps],
         ['Near misses', r.nearMisses],
         ['Clean dashes', r.cleanDashes],
         ['Best combo', r.maxCombo ? `${r.maxCombo} (stunts +${r.stuntPts})` : '—'],
@@ -141,6 +159,7 @@
       if (r.bumps >= 3) notes.push('Several pedestrians have filed complaints.');
       if (r.destroyed) notes.push(`${r.destroyed} package(s) are now "abstract art".`);
       if (!r.crashes) notes.push('Zero crashes? Are you sure you work here?');
+      if (r.slaps >= 2) notes.push('Customer relations would like a word. Several words.');
       if (r.nearMisses >= 10) notes.push('Witnesses describe you as "a blur with a box".');
       $('res-note').textContent = notes[0] || 'Manager says: "Could be worse. Has been worse."';
       $('start-best').textContent = `Best score: ${r.best}`;

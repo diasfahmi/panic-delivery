@@ -40,6 +40,9 @@
       this.combo = 0; this.comboT = 0; this.maxCombo = 0;
       this.nearMisses = 0; this.cleanDashes = 0; this.stuntPts = 0;
       this.dash = { misses: 0, crashes: 0, evalT: 0 }; this.deniedT = 0;
+      // V2 chaos + living NPCs.
+      this.wind = { x: 0, y: 0 }; this.slaps = 0;
+      if (this.chaos) this.chaos.stop();
       const avoid = [{ x: d.x, y: d.y, r: 260 }];
       for (let i = 0; i < LEVEL.peds; i++) {
         const s = map.randomTileOfType([PD.T.SIDEWALK], avoid);
@@ -58,6 +61,7 @@
       for (let i = 0; i < LEVEL.obstacles; i++) this.spawnObstacle(true);
       this.cam = { x: PD.clamp(this.player.x - VW / 2, 0, map.pw - VW), y: PD.clamp(this.player.y - VH / 2, 0, map.ph - VH) };
       this.minimap = this.buildMinimap();
+      this.chaos = new PD.Chaos(this);
       this.ui.reset();
     }
 
@@ -117,7 +121,7 @@
       } else if (this.state === 'ending') {
         this.endT -= dt;
         this.fx.update(dt);
-        for (const p of this.peds) p.update(dt);
+        for (const p of this.peds) p.update(dt, this);
         if (this.endT <= 0) { this.state = 'results'; this.ui.showResults(this.results); }
       } else if (this.state === 'results') {
         if (I.hit('Enter', 'KeyR', 'Space')) this.start();
@@ -127,8 +131,9 @@
 
     // Background life behind the start / results screens.
     attract(dt) {
-      for (const p of this.peds) p.update(dt);
+      for (const p of this.peds) p.update(dt, this);
       for (const c of this.cars) c.update(dt, this);
+      this.cars = this.cars.filter((c) => !c.gone);
       this.fx.update(dt);
       this.cam.x = (Math.sin(this.t * 0.05) * 0.5 + 0.5) * (this.map.pw - VW);
       this.cam.y = (Math.cos(this.t * 0.04) * 0.5 + 0.5) * (this.map.ph - VH);
@@ -143,7 +148,12 @@
       p.grip = 1;
       for (const o of this.obstacles) {
         if (!o.area) continue;
+        if (o.z > 0) { o.update(dt, map); if (o.z === 0) { fx.dust(o.x, o.y); if (PD.dist(o.x, o.y, p.x, p.y) < 500) PD.Sfx.splat(); } continue; }
         const d = PD.dist(p.x, p.y, o.x, o.y);
+        if (o.kind === 'slick' && d < o.r) {
+          p.grip = Math.min(p.grip, PD.TUNE.chaos.events.banana.slickGrip);
+          if (!o.slid && p.speed > 60) { o.slid = true; PD.Sfx.slip(); fx.text(p.x, p.y - 30, PD.pick(['SLIPPY!', 'WOAH-OH-OH', 'GOOEY!']), '#ffd60a', 18, 0.8); }
+        } else if (o.kind === 'slick') o.slid = false;
         if (o.kind === 'puddle' && d < o.r) {
           p.grip = 0.12;
           if (p.speed > 80 && Math.random() < dt * 8) fx.burst(p.x, p.y, 3, ['#9bd4ff', '#ffffff'], 120, { size: 4, life: 0.4 });
@@ -159,7 +169,7 @@
         }
       }
 
-      const hit = p.update(dt, PD.Input.axis(), PD.Input.hit('Space'), map);
+      const hit = p.update(dt, PD.Input.axis(), PD.Input.hit('Space'), map, { wind: this.wind });
       if (hit && hit.impact > 110) this.crash(hit.impact, 'wall');
       this.dashEvents(dt);
 
@@ -200,17 +210,20 @@
 
       // Pedestrians.
       for (const n of this.peds) {
-        n.update(dt);
+        n.update(dt, this);
         this.nearMissCheck(n, PD.dist(p.x, p.y, n.x, n.y) - p.r - n.r, NM.pedPad, 'ped', dashing && n.state !== 'knocked', dt);
         const dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy), min = p.r + n.r;
         if (d >= min || d === 0) continue;
         const nx = dx / d, ny = dy / d;
         const impact = p.vx * nx + p.vy * ny;
+        // An angry customer who reaches you slaps first (unless you plough into them at dash speed).
+        if (n.angry && impact < 300) { this.slap(n, nx, ny); continue; }
         if (impact > 70 && n.bumpCd <= 0 && n.state !== 'knocked') {
           n.knock(p.vx * 1.2 + nx * 120, p.vy * 1.2 + ny * 120);
           p.vx = -nx * impact * 0.5; p.vy = -ny * impact * 0.5;
           this.bumps++;
           PD.Sfx.yelp();
+          this.bumpReaction(n);
           this.crash(impact * 0.85, 'ped');
         } else { // gentle shove
           p.x -= nx * (min - d) * 0.5; p.y -= ny * (min - d) * 0.5;
@@ -220,6 +233,7 @@
       }
 
       // Cars.
+      this.cars = this.cars.filter((c) => !c.gone);
       for (const c of this.cars) {
         c.update(dt, this);
         this.nearMissCheck(c, c.gap(p), NM.carPad, 'car', p.speed >= NM.carMinSpeed || dashing, dt);
@@ -270,12 +284,13 @@
           if (o && Math.random() < 0.5) this.ui.ticker(SPAWN_LINES[['banana', 'cone', 'trash', 'puddle'].indexOf(o.kind)] || 'Roadworks! Of course.');
         }
       }
+      this.chaos.update(dt);
       // Ambient chatter from nearby pedestrians.
       this.chatT -= dt;
       if (this.chatT <= 0) {
         this.chatT = PD.rand(3, 6);
         const near = this.peds.filter((n) => n.state === 'walk' && PD.dist(n.x, n.y, p.x, p.y) < 180);
-        if (near.length) PD.pick(near).speak(PD.pick(PD.IDLE_LINES));
+        if (near.length) { const n = PD.pick(near); n.speak(PD.pick(n.P.idle)); }
       }
       // Combo drains if you stop doing cool things.
       if (this.combo > 0) {
@@ -313,6 +328,29 @@
         PD.Sfx.comboBreak();
       }
       this.combo = 0; this.comboT = 0;
+    }
+
+    canAnger() { return this.peds.filter((n) => n.angry).length < PD.TUNE.npc.maxAngry; }
+
+    // Personality-specific bump comedy.
+    bumpReaction(n) {
+      const fx = this.fx;
+      if (n.kind === 'phone') { fx.burst(n.x, n.y, 6, ['#2b2d42', '#9bf6ff'], 200, { size: 4, shape: 'sq', life: 0.8 }); fx.text(n.x, n.y - 24, 'PHONE YEET', '#9bf6ff', 15, 0.9); }
+      else if (n.kind === 'tourist') { n.flash = 0.3; fx.text(n.x, n.y - 24, '*CLICK*', '#ffffff', 15, 0.8); }
+      else if (n.kind === 'jogger') fx.burst(n.x, n.y, 6, ['#7fd3ff'], 140, { size: 3, life: 0.5 });
+      else if (n.kind === 'nervous') fx.text(n.x, n.y - 24, 'faints', '#ff8fa3', 14, 0.9);
+    }
+
+    slap(n, nx, ny) {
+      const p = this.player;
+      if (p.hitCd > 0) return;
+      this.slaps++;
+      p.vx = -nx * 320; p.vy = -ny * 320;
+      this.fx.text(p.x, p.y - 50, PD.pick(['SLAP!', 'WHAP!', 'BONK!']), '#ff4d6d', 28, 1.0);
+      PD.Sfx.slap();
+      this.crash(PD.TUNE.npc.slapPower, 'slap');
+      n.calmDown(PD.pick(['And STAY late!', 'Hmph. Better.', 'Next time, be ON TIME!', 'That felt good.']));
+      this.ui.ticker('The angry customer got you. They feel much better now.');
     }
 
     // Dash start / denied / recharged / clean-dash bonus.
@@ -483,6 +521,8 @@
     finish(won) {
       if (this.state !== 'playing') return;
       this.won = won;
+      this.chaos.stop();
+      this.wind.x = this.wind.y = 0;
       const timeBonus = won ? Math.round(this.time) * 10 : 0;
       this.score += timeBonus;
       const s = this.score;
@@ -498,6 +538,7 @@
         won, score: s, timeBonus, stars, rank, newBest, best: this.best,
         delivered: this.delivered, goal: LEVEL.goal, destroyed: this.destroyed, crashes: this.crashes,
         bumps: this.bumps, carHits: this.carHits, maxStreak: this.maxStreak,
+        events: this.chaos.count, slaps: this.slaps,
         nearMisses: this.nearMisses, cleanDashes: this.cleanDashes, maxCombo: this.maxCombo, stuntPts: this.stuntPts,
       };
       this.state = 'ending'; this.endT = 1.6;
@@ -536,6 +577,7 @@
       g.restore();
 
       if (playing) {
+        this.chaos.drawScreen(g);
         this.drawArrows(g);
         this.drawMinimap(g);
         if (this.time < 20) { // red panic vignette

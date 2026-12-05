@@ -19,6 +19,7 @@
       </div>
       <div id="hud-combo" class="hidden"><strong id="hud-combo-mult">x1.0</strong><span>COMBO <b id="hud-combo-n">0</b></span><div class="combo-bar"><div id="hud-combo-bar"></div></div></div>
       <div id="hud-dash"><kbd class="wide">SPACE</kbd><div class="dash-bar"><div id="hud-dash-fill"></div></div><span id="hud-dash-label">DASH</span></div>
+      <div id="hud-event" class="hidden"><small id="hud-event-tag">INCOMING!</small><strong id="hud-event-title"></strong><div class="event-bar"><div id="hud-event-bar"></div></div></div>
       <div id="hud-ticker"></div>
       <div id="hud-packages"></div>
       <div id="hud-hint" class="hidden"></div>
@@ -41,6 +42,7 @@
           <div><i class="dot depot"></i><span>Grab up to 3 packages at the purple <b>DEPOT</b></span></div>
           <div><i class="dot dest"></i><span>Run to the colored door markers to deliver</span></div>
           <div><i class="dot boom"></i><span>Crashes damage packages. Bananas are a war crime.</span></div>
+          <div><i class="dot chaos"></i><span>Chaos events strike at random. Angry customers chase you!</span></div>
         </div>
         <p class="goal-line">Deliver <b>8 packages</b> in <b>2:30</b>. Faster + less broken = more points.</p>
         <button id="btn-start" class="big-btn">START SHIFT</button>
@@ -83,6 +85,7 @@
   <script src="js/map.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/entities.js"></script>
+  <script src="js/chaos.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>

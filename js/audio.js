@@ -61,6 +61,11 @@
     // Whoosh that climbs in pitch as the combo grows.
     nearMiss(combo = 0) { const f = 500 + Math.min(combo, 12) * 60; tone(f, 0.12, 'triangle', 0.18, f * 1.8); noise(0.15, 0.1, 4000); },
     cleanDash() { [784, 988, 1175].forEach((f, i) => tone(f, 0.08, 'square', 0.12, null, i * 0.05)); },
+    alarm() { [880, 660, 880, 660].forEach((f, i) => tone(f, 0.12, 'square', 0.1, null, i * 0.13)); },
+    wind() { noise(1.6, 0.18, 600); noise(1.2, 0.12, 1400, 0.5); },
+    angry() { tone(110, 0.4, 'sawtooth', 0.18, 80); tone(95, 0.35, 'sawtooth', 0.14, 70, 0.25); },
+    slap() { noise(0.07, 0.45, 5000); tone(520, 0.08, 'square', 0.18, 260); },
+    splat() { noise(0.1, 0.18, 1800); tone(260 + Math.random() * 80, 0.08, 'sine', 0.12, 120); },
     comboBreak() { tone(400, 0.25, 'sawtooth', 0.12, 120); },
     win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.25, 'triangle', 0.3, null, i * 0.1)); },
     lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.3, null, i * 0.15)); },
