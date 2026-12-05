@@ -194,3 +194,16 @@ h2 { font-size: 3em; font-weight: 900; margin: 0; color: var(--orange); -webkit-
 #hud-event.warning { animation: throb 0.35s infinite alternate; }
 .event-bar { width: 100%; height: 0.4em; background: rgba(255,255,255,0.2); border-radius: 99px; margin-top: 0.25em; overflow: hidden; }
 .event-bar div { height: 100%; background: var(--ec); }
+
+/* ---------- V2: package types, score pops, settings ---------- */
+.pkg-type { font-style: normal; font-size: 0.72em; font-weight: 900; color: #fff; padding: 0.05em 0.35em; border-radius: 4px; margin-right: 0.35em; letter-spacing: 0.04em; vertical-align: 0.08em; }
+.pkg.t-fragile { border-color: #ff4d6d; }
+.pkg.t-heavy { background: #e9ecef; }
+.pkg.t-oversized { border-style: double; border-width: 5px; }
+.card.score { position: relative; }
+#hud-pops { position: absolute; left: 50%; top: 0; width: 0; height: 0; }
+#hud-pops span { position: absolute; left: 0; top: 2.6em; transform: translateX(-50%); font-weight: 900; font-size: 1.1em; white-space: nowrap;
+  -webkit-text-stroke: 1px var(--ink); animation: scorepop 0.9s ease-out forwards; }
+@keyframes scorepop { from { opacity: 1; transform: translate(-50%, 0) scale(1.2); } to { opacity: 0; transform: translate(-50%, -2.6em) scale(0.9); } }
+.setting-shake { margin-top: 0.6em; }
+.dot.pkgs { background: #8338ec; }

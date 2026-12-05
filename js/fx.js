@@ -23,7 +23,16 @@
       this.texts.push({ x, y, str, color, size, life, max: life, rot: PD.rand(-0.15, 0.15) });
     }
 
-    shake(mag) { this.shakeMag = Math.max(this.shakeMag, mag); }
+    // Scaled by the player's screen-shake setting (Off / Low / Normal / High).
+    shake(mag) { this.shakeMag = Math.max(this.shakeMag, mag * (PD.Settings ? PD.Settings.shakeScale : 1)); }
+    // Impact sparks flying back along the collision normal.
+    sparks(x, y, nx, ny, n = 8) {
+      const base = Math.atan2(ny, nx);
+      for (let i = 0; i < n; i++) {
+        const a = base + PD.rand(-0.9, 0.9), s = PD.rand(150, 320);
+        this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3, max: 0.3, size: PD.rand(2, 4), color: PD.pick(['#fff', '#ffe066', '#ffbe0b']), rot: a, vr: 0, shape: 'sq', drag: 6 });
+      }
+    }
 
     update(dt) {
       for (const p of this.parts) {

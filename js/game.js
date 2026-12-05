@@ -42,6 +42,7 @@
       this.dash = { misses: 0, crashes: 0, evalT: 0 }; this.deniedT = 0;
       // V2 chaos + living NPCs.
       this.wind = { x: 0, y: 0 }; this.slaps = 0;
+      this.pristine = 0; this.seenTypes = new Set();
       if (this.chaos) this.chaos.stop();
       const avoid = [{ x: d.x, y: d.y, r: 260 }];
       for (let i = 0; i < LEVEL.peds; i++) {
@@ -170,7 +171,10 @@
       }
 
       const hit = p.update(dt, PD.Input.axis(), PD.Input.hit('Space'), map, { wind: this.wind });
-      if (hit && hit.impact > 110) this.crash(hit.impact, 'wall');
+      if (hit && hit.impact > 110) { this.fx.sparks(p.x - hit.nx * p.r, p.y - hit.ny * p.r, hit.nx, hit.ny); this.crash(hit.impact, 'wall'); }
+      else if (hit && hit.impact > PD.TUNE.packages.fragile.chipImpact) this.chip(hit.impact);
+      // Footstep dust when sprinting.
+      if (p.speed > 200 && Math.random() < dt * 10) fx.burst(p.x - p.vx * 0.04, p.y - p.vy * 0.04 + 6, 1, ['#d9cbb5', '#ffffff'], 30, { size: 4, life: 0.35, shape: 'sq' });
       this.dashEvents(dt);
 
       // Solid obstacles.
@@ -202,7 +206,8 @@
           p.x += nx * overlap; p.y += ny * overlap;
           if (impact > 0) {
             p.vx += nx * impact * 1.6; p.vy += ny * impact * 1.6;
-            if (impact > 100) this.crash(impact, 'crate');
+            if (impact > 100) { fx.sparks(p.x - nx * p.r, p.y - ny * p.r, nx, ny); this.crash(impact, 'crate'); }
+            else if (impact > PD.TUNE.packages.fragile.chipImpact) this.chip(impact);
           }
         }
       }
@@ -373,7 +378,7 @@
         if (this.dash.evalT <= 0 && this.dash.misses > 0 && this.crashes === this.dash.crashes) {
           this.addCombo(1);
           const pts = Math.round(PD.TUNE.cleanDash.pointsPerMiss * this.dash.misses * this.comboMult);
-          this.score += pts; this.stuntPts += pts; this.cleanDashes++;
+          this.score += pts; this.stuntPts += pts; this.cleanDashes++; this.ui.scorePop(pts, '#4cc9f0');
           fx.text(p.x, p.y - 64, `CLEAN DASH +${pts}`, '#4cc9f0', 18, 1.1);
           PD.Sfx.cleanDash();
         }
@@ -402,7 +407,7 @@
       const p = this.player, fx = this.fx, NM = PD.TUNE.nearMiss;
       this.addCombo(1);
       const pts = Math.round(NM.points[kind] * (dashed ? NM.dashMult : 1) * this.comboMult);
-      this.score += pts; this.stuntPts += pts; this.nearMisses++;
+      this.score += pts; this.stuntPts += pts; this.nearMisses++; this.ui.scorePop(pts, '#9bf6ff');
       if (dashed) this.dash.misses++;
       const label = kind === 'car' ? PD.pick(['NEAR MISS!', 'TOO CLOSE!', 'HOLY HONK!']) : dashed ? PD.pick(['THREADED IT!', 'WHOOSH!', 'SLICK!']) : 'CLOSE CALL!';
       fx.text(p.x, p.y - 46, `${label} +${pts}`, kind === 'car' ? '#ffbe0b' : '#9bf6ff', 17 + Math.min(this.combo, 8), 1.0);
@@ -436,11 +441,17 @@
       const used = new Set([...p.packages, ...this.loose.map((l) => l.pkg)].map((k) => k.color));
       const color = PD.PKG_COLORS.find((c) => !used.has(c)) || PD.pick(PD.PKG_COLORS);
       const pkg = PD.makePackage(this.pickDestination(), this.t, color);
+      const T = PD.PKG_TYPES[pkg.type];
       p.packages.push(pkg);
       this.pickupCd = 0.35; this.firstPickup = true;
       PD.Sfx.pickup();
       this.fx.text(p.x, p.y - 40 - p.packages.length * 8, `+ ${pkg.item}`, pkg.color, 16, 1.1);
-      this.ui.ticker(`Picked up: ${pkg.item} for ${pkg.dest.name}.`);
+      if (T.label) this.fx.text(p.x, p.y - 62 - p.packages.length * 8, T.label, T.color, 14, 1.1);
+      if (pkg.type === 'heavy') PD.Sfx.heavyPickup();
+      // First time each type shows up, explain what it does.
+      const TIPS = { fragile: 'FRAGILE: even small bumps crack it. Deliver it pristine for a big bonus!', heavy: 'HEAVY: you walk slower and dash shorter. Big bonus on delivery.', oversized: 'OVERSIZED: you are wider, turn wide and the wind loves you. Bonus on delivery.' };
+      if (TIPS[pkg.type] && !this.seenTypes.has(pkg.type)) { this.seenTypes.add(pkg.type); this.ui.ticker(TIPS[pkg.type]); }
+      else this.ui.ticker(`Picked up: ${pkg.item}${T.label ? ` (${T.label.toLowerCase()})` : ''} for ${pkg.dest.name}.`);
     }
 
     deliver(pkg) {
@@ -452,7 +463,12 @@
       const mult = this.streakMult;
       this.addCombo(PD.TUNE.combo.deliveryGain);
       const cmult = this.comboMult;
-      const pts = Math.round((100 + h * 1.5 + speedBonus) * mult * cmult);
+      const P = PD.TUNE.packages[pkg.type || 'standard'];
+      let typeBonus = P.bonus || 0, typeLabel = '';
+      if (pkg.type === 'heavy') typeLabel = 'HEAVY LIFTING';
+      else if (pkg.type === 'oversized') typeLabel = 'BIG ONE';
+      else if (pkg.type === 'fragile' && h >= P.pristineAt) { typeBonus += P.pristineBonus; typeLabel = 'FRAGILE & PRISTINE'; this.pristine++; }
+      const pts = Math.round((100 + h * 1.5 + speedBonus + typeBonus) * mult * cmult);
       this.score += pts; this.delivered++; this.streak++;
       this.maxStreak = Math.max(this.maxStreak, this.streak);
       const z = pkg.dest.zone;
@@ -461,6 +477,7 @@
       fx.confetti(z.x, z.y);
       fx.text(z.x, z.y - 40, `+${pts}`, '#ffe066', 32, 1.5);
       fx.text(z.x, z.y - 14, verdict, h > 60 ? '#06d6a0' : '#ff8fa3', 18, 1.5);
+      if (typeLabel) fx.text(z.x, z.y + 12, `${typeLabel} +${typeBonus}`, PD.PKG_TYPES[pkg.type].color === '#6c757d' ? '#dee2e6' : PD.PKG_TYPES[pkg.type].color, 15, 1.5);
       if (mult > 1) fx.text(z.x, z.y - 66, `x${mult.toFixed(2)} STREAK`, '#4cc9f0', 16, 1.4);
       if (cmult > 1) fx.text(z.x, z.y - 86, `x${cmult.toFixed(1)} COMBO`, '#c77dff', 16, 1.4);
       fx.shake(4);
@@ -468,7 +485,7 @@
       PD.Sfx.deliver();
       p.speak(PD.pick(['Delivered!', 'Signed, sealed!', 'Nailed it!', 'You\'re welcome!']), 1.2);
       this.ui.ticker(`${pkg.dest.name} got their ${pkg.item} (${Math.round(h)}% intact). +${pts}`);
-      this.ui.flashScore();
+      this.ui.flashScore(); this.ui.scorePop(pts);
     }
 
     crash(power, kind) {
@@ -480,6 +497,7 @@
       const dmg = PD.clamp((power - 90) * 0.17, 3, 48);
       const mag = PD.clamp(power / 28, 3, 16);
       fx.shake(mag); fx.stars(p.x, p.y - 10); fx.dust(p.x, p.y);
+      if (p.packages.some((k) => k.type === 'fragile')) PD.Sfx.glassTink();
       fx.text(p.x + PD.rand(-10, 10), p.y - 34, PD.pick(CRASH_WORDS), PD.pick(['#ffffff', '#ffe066', '#ff8fa3']), 20 + mag);
       PD.Sfx.bonk(Math.min(1.5, power / 250));
       if (kind !== 'car' && kind !== 'ped' && Math.random() < 0.6) p.speak(PD.pick(SELF_LINES));
@@ -502,6 +520,19 @@
         } else p.packages.push(pkg);
       }
       for (const pkg of p.packages.slice()) if (pkg.health <= 0) this.destroyPackage(pkg);
+    }
+
+    // Small knock that is not a crash: only fragile packages notice (no combo break, no crash count).
+    chip(impact) {
+      const p = this.player, F = PD.TUNE.packages.fragile;
+      if (p.chipCd > 0) return;
+      const frag = p.packages.filter((k) => k.type === 'fragile');
+      if (!frag.length) return;
+      p.chipCd = 0.4;
+      for (const k of frag) k.health -= F.chipDamage * (impact / 100) * PD.rand(0.8, 1.2);
+      this.fx.text(p.x + 18, p.y - 40, PD.pick(['crack', 'tink!', '*clink*']), '#ff8fa3', 13, 0.7);
+      PD.Sfx.glassTink();
+      for (const k of frag.slice()) if (k.health <= 0) this.destroyPackage(k);
     }
 
     destroyPackage(pkg) {
@@ -527,7 +558,7 @@
       this.score += timeBonus;
       const s = this.score;
       let stars = 0, rank;
-      if (won && s >= 3000) { stars = 3; rank = 'Employee of the Month'; }
+      if (won && s >= PD.TUNE.scoring.threeStars) { stars = 3; rank = 'Employee of the Month'; }
       else if (won) { stars = 2; rank = 'Surprisingly Competent'; }
       else if (this.delivered >= 4) { stars = 1; rank = 'Adequate Human'; }
       else if (this.delivered >= 1) { rank = 'Walking Insurance Claim'; }
@@ -536,7 +567,7 @@
       if (newBest) { this.best = s; try { localStorage.setItem('pd-best', String(s)); } catch (e) { /* private mode */ } }
       this.results = {
         won, score: s, timeBonus, stars, rank, newBest, best: this.best,
-        delivered: this.delivered, goal: LEVEL.goal, destroyed: this.destroyed, crashes: this.crashes,
+        delivered: this.delivered, goal: LEVEL.goal, destroyed: this.destroyed, crashes: this.crashes, pristine: this.pristine,
         bumps: this.bumps, carHits: this.carHits, maxStreak: this.maxStreak,
         events: this.chaos.count, slaps: this.slaps,
         nearMisses: this.nearMisses, cleanDashes: this.cleanDashes, maxCombo: this.maxCombo, stuntPts: this.stuntPts,
@@ -645,7 +676,10 @@
         const cx = VW / 2, cy = VH / 2, dx = sx - cx, dy = sy - cy;
         const m = 38, k = Math.min((VW / 2 - m) / Math.abs(dx || 1e-6), (VH / 2 - m) / Math.abs(dy || 1e-6));
         // Keep arrows clear of the HUD cards at the top.
-        const ax = PD.clamp(cx + dx * k, 34, VW - 34), ay = PD.clamp(cy + dy * k, 110, VH - 34), ang = Math.atan2(dy, dx);
+        const ax0 = PD.clamp(cx + dx * k, 34, VW - 34);
+        // Keep left-edge arrows below the combo card when it is showing.
+        const top = this.combo > 0 && ax0 < 170 ? 165 : 110;
+        const ax = ax0, ay = PD.clamp(cy + dy * k, top, VH - 34), ang = Math.atan2(dy, dx);
         g.save(); g.translate(ax, ay);
         g.save(); g.rotate(ang);
         g.fillStyle = it.col; g.strokeStyle = '#2b2140'; g.lineWidth = 3;

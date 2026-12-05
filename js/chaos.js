@@ -149,7 +149,6 @@
       ev.def.start(this.game, ev);
       if (ev.cancel) { this.finish(true); return; }
       this.count++; this.history.push(ev.name);
-      this.game.fx.text(this.game.player.x, this.game.player.y - 90, ev.def.title, ev.def.color, 28, 1.6);
       this.game.ui.ticker(ev.def.desc);
       this.game.ui.eventBanner(ev);
     }

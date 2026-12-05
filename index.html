@@ -13,7 +13,7 @@
     <!-- In-game HUD -->
     <div id="hud" class="hidden">
       <div class="hud-top">
-        <div class="card score"><small>SCORE</small><strong id="hud-score">0</strong><em id="hud-streak"></em></div>
+        <div class="card score"><div id="hud-pops"></div><small>SCORE</small><strong id="hud-score">0</strong><em id="hud-streak"></em></div>
         <div class="card timer" id="hud-timer-card"><small>SHIFT ENDS IN</small><strong id="hud-timer">2:30</strong></div>
         <div class="card goal"><small>DELIVERED</small><strong id="hud-goal">0 / 8</strong><div id="hud-pips"></div></div>
       </div>
@@ -42,12 +42,14 @@
           <div><i class="dot depot"></i><span>Grab up to 3 packages at the purple <b>DEPOT</b></span></div>
           <div><i class="dot dest"></i><span>Run to the colored door markers to deliver</span></div>
           <div><i class="dot boom"></i><span>Crashes damage packages. Bananas are a war crime.</span></div>
+          <div><i class="dot pkgs"></i><span><b>Fragile</b> breaks easily · <b>Heavy</b> slows you · <b>Oversized</b> is wide &amp; catches wind</span></div>
           <div><i class="dot chaos"></i><span>Chaos events strike at random. Angry customers chase you!</span></div>
         </div>
         <p class="goal-line">Deliver <b>8 packages</b> in <b>2:30</b>. Faster + less broken = more points.</p>
         <button id="btn-start" class="big-btn">START SHIFT</button>
         <p class="small">Press <kbd>ENTER</kbd> to start · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
         <p class="small" id="start-best"></p>
+        <button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button>
       </div>
     </section>
 
@@ -58,6 +60,7 @@
         <p class="tagline">The packages will wait. The timer won't... except right now.</p>
         <button id="btn-resume" class="big-btn">RESUME</button>
         <button id="btn-pause-restart" class="ghost-btn">Restart shift (R)</button>
+        <button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button>
       </div>
     </section>
 
@@ -81,6 +84,7 @@
   <script src="js/config.js"></script>
   <script src="js/util.js"></script>
   <script src="js/tuning.js"></script>
+  <script src="js/settings.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/map.js"></script>
   <script src="js/fx.js"></script>

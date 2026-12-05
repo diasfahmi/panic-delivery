@@ -41,18 +41,22 @@
     src.start(t);
   }
 
+  const vary = (f) => f * (0.92 + Math.random() * 0.16); // small pitch variation so repeats don't grate
+
   PD.Sfx = {
     unlock: ensure,
     toggleMute() { muted = !muted; return muted; },
     get muted() { return muted; },
-    pickup() { tone(440, 0.08, 'square', 0.2, 880); tone(880, 0.08, 'square', 0.15, 1320, 0.07); },
+    pickup() { const f = vary(440); tone(f, 0.08, 'square', 0.2, f * 2); tone(f * 2, 0.08, 'square', 0.15, f * 3, 0.07); },
+    heavyPickup() { tone(vary(110), 0.2, 'square', 0.2, 70); },
+    glassTink() { tone(vary(2400), 0.09, 'sine', 0.12, 3000); tone(vary(3100), 0.06, 'sine', 0.08, null, 0.04); },
     deliver() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.3, null, i * 0.07)); },
     bonk(power = 1) { tone(220 * (0.8 + Math.random() * 0.4), 0.18, 'square', 0.25 * power, 70); noise(0.08, 0.2 * power, 900); },
-    boing() { tone(180, 0.25, 'sine', 0.35, 520); },
+    boing() { const f = vary(180); tone(f, 0.25, 'sine', 0.35, f * 2.9); },
     honk() { tone(370, 0.14, 'sawtooth', 0.15); tone(311, 0.18, 'sawtooth', 0.15, null, 0.16); },
     slip() { tone(300, 0.5, 'sine', 0.3, 1400); },
     splash() { noise(0.25, 0.25, 2500); },
-    yelp() { tone(700, 0.12, 'triangle', 0.2, 1100); },
+    yelp() { const f = vary(700); tone(f, 0.12, 'triangle', 0.2, f * 1.6); },
     explode() { noise(0.6, 0.5, 700); tone(120, 0.5, 'square', 0.25, 40); },
     tick() { tone(1200, 0.04, 'square', 0.12); },
     dash() { tone(200 * (0.9 + Math.random() * 0.2), 0.15, 'sawtooth', 0.12, 600); noise(0.12, 0.08, 3000); },

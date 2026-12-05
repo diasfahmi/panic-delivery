@@ -122,7 +122,7 @@ const { openGame } = require('./helpers');
     const g = PD.game, p = g.player;
     g.update = () => {}; // freeze while measuring
     const a = p.packages[0], b = p.packages[1];
-    a.health = b.health = 100; a.pickedAt = b.pickedAt = g.t; g.streak = 0; g.combo = 0;
+    a.health = b.health = 100; a.pickedAt = b.pickedAt = g.t; a.type = b.type = 'standard'; g.streak = 0; g.combo = 0;
     let s = g.score; g.deliver(a); const plain = g.score - s;
     g.streak = 0; g.combo = 8; s = g.score; g.deliver(b); const boosted = g.score - s;
     delete g.update;

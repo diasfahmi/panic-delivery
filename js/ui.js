@@ -21,6 +21,15 @@
       $('btn-pause-restart').addEventListener('click', () => game.start());
       this.el.mute.addEventListener('click', () => this.setMuted(PD.Sfx.toggleMute()));
       $('start-best').textContent = game.best ? `Best score: ${game.best}` : '';
+      this.el.pops = $('hud-pops');
+      const shakeBtns = document.querySelectorAll('.setting-shake');
+      const syncShake = () => shakeBtns.forEach((b) => { b.textContent = PD.Settings.shakeLabel(); });
+      shakeBtns.forEach((b) => b.addEventListener('click', () => {
+        PD.Settings.cycleShake(); syncShake(); PD.Sfx.click();
+        game.fx.shake(10); // preview the new strength
+        b.blur();
+      }));
+      syncShake();
       return this;
     },
 
@@ -64,6 +73,16 @@
       e.event.style.setProperty('--ec', ev.def.color);
       e.eventTag.textContent = ev.phase === 'warning' ? 'INCOMING!' : 'CHAOS EVENT';
       e.eventTitle.textContent = ev.def.title;
+    },
+
+    // "+120" that floats up from the score card.
+    scorePop(pts, color = '#ffe066') {
+      if (!pts) return;
+      const s = document.createElement('span');
+      s.textContent = `+${pts}`; s.style.color = color;
+      this.el.pops.appendChild(s);
+      setTimeout(() => s.remove(), 900);
+      while (this.el.pops.children.length > 4) this.el.pops.firstChild.remove();
     },
 
     flashScore() {
@@ -114,9 +133,11 @@
         const cards = p.packages.map((k) => {
           const h = Math.max(0, Math.round(k.health));
           const col = h > 60 ? '#06d6a0' : h > 30 ? '#ffbe0b' : '#ff4d6d';
-          return `<div class="pkg" style="--c:${k.color}">
+          const T = PD.PKG_TYPES[k.type] || PD.PKG_TYPES.standard;
+          const badge = T.label ? `<i class="pkg-type" style="background:${T.color}">${T.label}</i>` : '';
+          return `<div class="pkg${k.type && k.type !== 'standard' ? ' t-' + k.type : ''}" style="--c:${k.color}">
             <div class="pkg-tag"></div>
-            <div class="pkg-body"><b>${esc(k.item)}</b><span>to ${esc(k.dest.name)}</span>
+            <div class="pkg-body"><b>${badge}${esc(k.item)}</b><span>to ${esc(k.dest.name)}</span>
               <div class="bar"><div style="width:${h}%;background:${col}"></div></div></div>
             <div class="pkg-hp">${h}%</div></div>`;
         });
@@ -152,6 +173,7 @@
         ['Pedestrians bonked', r.bumps],
         ['Times hit by a car', r.carHits],
         ['Packages destroyed', r.destroyed],
+        ['Fragile delivered pristine', r.pristine],
       ];
       $('res-stats').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
       const notes = [];

@@ -38,6 +38,15 @@
         traffic: { weight: 1, duration: 14, cars: 5, speed: [165, 205] },
       },
     },
+    // Package types. fragility multiplies crash damage; bonus is added to the delivery score.
+    packages: {
+      weights: { standard: 40, fragile: 20, heavy: 20, oversized: 20 },
+      standard: { fragility: 1.0, bonus: 0 },
+      fragile: { fragility: 1.7, bonus: 0, pristineBonus: 90, pristineAt: 85, chipImpact: 60, chipDamage: 4 },
+      heavy: { fragility: 0.35, bonus: 60, slow: 28, control: 0.72, dashLoss: 0.15, minDash: 0.7 },
+      oversized: { fragility: 0.8, bonus: 60, radius: 4, control: 0.7, sail: 1.8 },
+    },
+    scoring: { threeStars: 4500 }, // a won shift at or above this score earns 3 stars
     npc: {
       noticeSpeed: 170,     // courier speed that makes pedestrians jump
       angrySpeed: 150,      // chasers are slower than you (walk ~195-225, dash 440)

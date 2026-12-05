@@ -2,29 +2,59 @@
 (function (PD) {
   const TAU = Math.PI * 2;
 
-  const ITEMS = [
-    { name: 'Fragile Vase', f: 1.5 }, { name: 'Live Lobster', f: 0.8 }, { name: "Grandma's Dentures", f: 1.2 },
-    { name: 'Bowling Ball', f: 0.35 }, { name: 'Wedding Cake', f: 1.6 }, { name: 'Mystery Goo', f: 1.0 },
-    { name: '100 Rubber Ducks', f: 0.6 }, { name: 'Antique Clock', f: 1.3 }, { name: 'Glass Swan', f: 1.8 },
-    { name: 'Spicy Salsa', f: 1.1 }, { name: 'Tax Documents', f: 0.5 }, { name: 'Angry Bees', f: 0.9 },
-    { name: 'A Single Egg', f: 2.0 }, { name: 'Accordion', f: 0.8 }, { name: 'Ice Sculpture', f: 1.4 },
-    { name: 'Emotional Support Cactus', f: 0.9 }, { name: 'Haunted Doll', f: 0.7 }, { name: 'Jello Tower', f: 1.7 },
-  ];
-  PD.makePackage = (dest, now, color) => {
-    const it = PD.pick(ITEMS);
-    return { item: it.name, fragility: it.f, health: 100, dest, color, pickedAt: now, wob: Math.random() * TAU };
+  // Package types change how the courier handles (see PD.TUNE.packages).
+  const ITEMS = {
+    standard: [
+      { name: 'Live Lobster', f: 0.8 }, { name: 'Mystery Goo', f: 1.0 }, { name: 'Spicy Salsa', f: 1.1 }, { name: 'Angry Bees', f: 0.9 },
+      { name: 'Tax Documents', f: 0.5 }, { name: 'Emotional Support Cactus', f: 0.9 }, { name: 'Haunted Doll', f: 0.7 },
+    ],
+    fragile: [
+      { name: 'Fragile Vase', f: 1.0 }, { name: 'Wedding Cake', f: 1.05 }, { name: 'Glass Swan', f: 1.15 }, { name: 'A Single Egg', f: 1.25 },
+      { name: 'Ice Sculpture', f: 0.95 }, { name: 'Jello Tower', f: 1.1 }, { name: "Grandma's Dentures", f: 0.9 }, { name: 'Antique Clock', f: 0.9 },
+    ],
+    heavy: [
+      { name: 'Bowling Ball', f: 0.5 }, { name: 'Anvil (Decorative)', f: 0.4 }, { name: 'Box of Bricks', f: 0.5 }, { name: 'Cast-Iron Bathtub', f: 0.45 },
+      { name: 'Accordion', f: 0.8 },
+    ],
+    oversized: [
+      { name: '100 Rubber Ducks', f: 0.7 }, { name: 'Inflatable Flamingo', f: 0.8 }, { name: 'Mattress', f: 0.6 }, { name: 'Giant Teddy Bear', f: 0.6 },
+      { name: 'Surfboard', f: 0.9 },
+    ],
+  };
+  PD.ITEMS = ITEMS;
+  PD.PKG_TYPES = { standard: { label: '', color: '' }, fragile: { label: 'FRAGILE', color: '#ff4d6d' }, heavy: { label: 'HEAVY', color: '#6c757d' }, oversized: { label: 'OVERSIZED', color: '#8338ec' } };
+  PD.pickPackageType = () => {
+    const W = PD.TUNE.packages.weights;
+    let r = Math.random() * Object.values(W).reduce((a, b) => a + b, 0);
+    for (const [k, w] of Object.entries(W)) { r -= w; if (r <= 0) return k; }
+    return 'standard';
+  };
+  PD.makePackage = (dest, now, color, type) => {
+    type = type || PD.pickPackageType();
+    const it = PD.pick(ITEMS[type]);
+    // Fragility = item quirk x type multiplier (fragile 1.7x, heavy 0.35x...).
+    const fragility = it.f * PD.TUNE.packages[type].fragility;
+    return { item: it.name, type, fragility, health: 100, dest, color, pickedAt: now, wob: Math.random() * TAU };
   };
 
-  function drawBox(g, x, y, s, color, rot, health) {
+  // Cardboard box; type changes its look: fragile = red glass sticker, heavy = steel crate, oversized = long box.
+  function drawBox(g, x, y, s, color, rot, health, type) {
+    const w = type === 'oversized' ? s * 1.7 : s, h = type === 'oversized' ? s * 1.15 : s;
+    const heavy = type === 'heavy';
     g.save(); g.translate(x, y); g.rotate(rot);
-    g.fillStyle = 'rgba(40,30,70,0.25)'; g.fillRect(-s / 2 + 2, -s / 2 + 3, s, s);
-    g.fillStyle = health < 35 ? '#a86f3c' : '#d39a5b'; g.fillRect(-s / 2, -s / 2, s, s);
-    g.fillStyle = '#f0bf82'; g.beginPath(); g.moveTo(-s / 2, -s / 2); g.lineTo(s / 2, -s / 2); g.lineTo(0, 0); g.closePath(); g.fill();
-    g.fillStyle = color; g.fillRect(-s / 2, -2.5, s, 5);
-    g.strokeStyle = '#7a4b22'; g.lineWidth = 1.5; g.strokeRect(-s / 2, -s / 2, s, s);
+    g.fillStyle = 'rgba(40,30,70,0.25)'; g.fillRect(-w / 2 + 2, -h / 2 + 3, w, h);
+    g.fillStyle = heavy ? (health < 35 ? '#5c636a' : '#8d99ae') : health < 35 ? '#a86f3c' : '#d39a5b'; g.fillRect(-w / 2, -h / 2, w, h);
+    g.fillStyle = heavy ? '#adb5bd' : '#f0bf82'; g.beginPath(); g.moveTo(-w / 2, -h / 2); g.lineTo(w / 2, -h / 2); g.lineTo(0, 0); g.closePath(); g.fill();
+    g.fillStyle = color; g.fillRect(-w / 2, -2.5, w, 5);
+    g.strokeStyle = heavy ? '#343a40' : '#7a4b22'; g.lineWidth = heavy ? 2.2 : 1.5; g.strokeRect(-w / 2, -h / 2, w, h);
+    if (heavy) { g.fillStyle = '#343a40'; for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(cx * (w / 2 - 3) - 1, cy * (h / 2 - 3) - 1, 2, 2); }
+    if (type === 'fragile') { // red sticker with a wine glass
+      g.fillStyle = '#ff4d6d'; g.fillRect(w / 2 - 8, -h / 2 + 1, 7, 7);
+      g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2 - 6.5, -h / 2 + 2.5); g.lineTo(w / 2 - 2.5, -h / 2 + 2.5); g.lineTo(w / 2 - 4.5, -h / 2 + 5); g.lineTo(w / 2 - 4.5, -h / 2 + 7); g.stroke();
+    }
     if (health < 60) { // cracks
-      g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2; g.beginPath();
-      g.moveTo(-s / 2 + 2, -s / 4); g.lineTo(-2, 0); g.lineTo(2, -3); g.lineTo(s / 2 - 2, s / 4); g.stroke();
+      g.strokeStyle = heavy ? '#212529' : '#4a2a10'; g.lineWidth = 1.2; g.beginPath();
+      g.moveTo(-w / 2 + 2, -h / 4); g.lineTo(-2, 0); g.lineTo(2, -3); g.lineTo(w / 2 - 2, h / 4); g.stroke();
     }
     g.restore();
   }
@@ -37,22 +67,37 @@
       this.angle = -Math.PI / 2; this.packages = []; this.capacity = 3;
       this.stun = 0; this.spin = 0; this.dashT = 0; this.dashCd = 0; this.grip = 1;
       this.walk = 0; this.squash = 0; this.say = null; this.sayT = 0; this.hitCd = 0; this.t = 0;
-      this.dashQueue = 0; this.trail = []; this.readyFlash = 0;
+      this.dashQueue = 0; this.trail = []; this.readyFlash = 0; this.bob = 0; this.chipCd = 0;
       this.events = { dashed: false, denied: false, ready: false, dashEnded: false };
     }
     get dashReady() { return this.dashCd <= 0; }
+    // How the current cargo changes handling. Heavy: slow + sluggish + short dash. Oversized: wide + wide turns + sail.
+    handling() {
+      const P = PD.TUNE.packages;
+      let heavy = 0, over = 0;
+      for (const k of this.packages) { if (k.type === 'heavy') heavy++; else if (k.type === 'oversized') over++; }
+      return {
+        heavy, over,
+        slow: heavy * P.heavy.slow,
+        control: Math.pow(P.heavy.control, heavy) * (over ? P.oversized.control : 1),
+        dash: Math.max(P.heavy.minDash, 1 - heavy * P.heavy.dashLoss),
+        r: 13 + Math.min(2, over) * P.oversized.radius,
+        sail: over ? P.oversized.sail : 1,
+      };
+    }
     // 0 = just used, 1 = ready.
     get dashCharge() { return 1 - this.dashCd / PD.TUNE.dash.cooldown; }
     speak(str, t = 1.4) { this.say = str; this.sayT = t; }
     get speed() { return Math.hypot(this.vx, this.vy); }
 
     update(dt, axis, wantDash, map, env) {
-      const wind = (env && env.wind) || { x: 0, y: 0 };
+      const w0 = (env && env.wind) || { x: 0, y: 0 }, sail = this.handling().sail;
+      const wind = { x: w0.x * sail, y: w0.y * sail }; // oversized boxes catch the wind
       this.t += dt;
       const D = PD.TUNE.dash, ev = this.events;
       ev.dashed = ev.denied = ev.ready = ev.dashEnded = false;
       const wasCd = this.dashCd > 0, wasDash = this.dashT > 0;
-      for (const k of ['stun', 'spin', 'dashT', 'dashCd', 'sayT', 'hitCd', 'squash', 'dashQueue', 'readyFlash']) this[k] = Math.max(0, this[k] - dt);
+      for (const k of ['stun', 'spin', 'dashT', 'dashCd', 'sayT', 'hitCd', 'squash', 'dashQueue', 'readyFlash', 'chipCd']) this[k] = Math.max(0, this[k] - dt);
       if (wasCd && this.dashCd <= 0) { ev.ready = true; this.readyFlash = 0.35; }
       if (wasDash && this.dashT <= 0) ev.dashEnded = true;
       const moving = axis.x || axis.y;
@@ -65,15 +110,18 @@
       if (this.dashQueue > 0 && this.dashCd <= 0 && this.spin <= 0 && moving) {
         this.dashQueue = 0;
         this.dashT = D.duration; this.dashCd = D.cooldown;
-        this.vx = axis.x * D.speed; this.vy = axis.y * D.speed;
+        const ds = D.speed * this.handling().dash;
+        this.vx = axis.x * ds; this.vy = axis.y * ds;
         this.squash = 0.25; ev.dashed = true; this.dashCount = (this.dashCount || 0) + 1;
       }
       // Afterimages while dashing.
       if (this.dashT > 0) this.trail.push({ x: this.x, y: this.y, a: this.angle, t: 0.25 });
       for (const tr of this.trail) tr.t -= dt;
       this.trail = this.trail.filter((tr) => tr.t > 0);
-      const maxS = this.dashT > 0 ? D.speed : 225 - this.packages.length * 10;
-      let control = 11 * this.grip;
+      const H = this.handling();
+      this.r = H.r;
+      const maxS = this.dashT > 0 ? D.speed * H.dash : 225 - this.packages.length * 10 - H.slow;
+      let control = 11 * this.grip * H.control;
       if (this.stun > 0) control *= 0.3;
       if (this.spin > 0) { control = 0; this.angle += 20 * dt; }
       // Wind shifts the velocity you settle at, so it nudges you but never overpowers you.
@@ -100,6 +148,8 @@
         if (h && (!hit || h.impact > hit.impact)) hit = h;
       }
       for (const p of this.packages) p.wob += dt * (4 + sp * 0.04);
+      // Idle breathing bob; heavy cargo makes the courier strain.
+      this.bob = sp < 20 ? Math.sin(this.t * (H.heavy ? 6 : 3)) * (H.heavy ? 1.6 : 1) : 0;
       return hit;
     }
 
@@ -155,7 +205,7 @@
       const ox = Math.cos(a) * 8, oy = Math.sin(a) * 8;
       this.packages.forEach((p, i) => {
         const wob = Math.sin(p.wob) * (0.08 + Math.min(1, sp / 220) * 0.25) * (i + 1);
-        drawBox(g, x + ox + Math.sin(p.wob) * i * 2.5, y + oy - 10 - i * 9, 16, p.color, wob, p.health);
+        drawBox(g, x + ox + Math.sin(p.wob) * i * 2.5, y + oy - 10 - i * 9 + this.bob, 16, p.color, wob, p.health, p.type);
       });
 
       if (this.stun > 0 || this.spin > 0) { // cartoon stars
@@ -573,7 +623,7 @@
     }
     draw(g) {
       g.fillStyle = 'rgba(40,30,70,0.25)'; g.beginPath(); g.ellipse(this.x, this.y + 4, 10, 6, 0, 0, TAU); g.fill();
-      drawBox(g, this.x, this.y - this.z, 16, this.pkg.color, this.rot, this.pkg.health);
+      drawBox(g, this.x, this.y - this.z, 16, this.pkg.color, this.rot, this.pkg.health, this.pkg.type);
       if (this.z === 0) { // bobbing "pick me up" arrow
         const b = Math.sin(this.t * 6) * 3;
         g.fillStyle = this.pkg.color; g.beginPath();
