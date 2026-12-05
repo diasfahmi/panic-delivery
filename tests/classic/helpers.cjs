@@ -21,7 +21,7 @@ async function openGame({ url, viewport = { width: 1280, height: 820 }, onRoute 
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   if (onRoute) await onRoute(page);
-  await page.goto(url || process.env.URL || require('url').pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href);
+  await page.goto(url || process.env.URL || require('url').pathToFileURL(path.resolve(__dirname, '..', '..', 'classic', 'index.html')).href);
   await page.waitForFunction(() => window.PD && PD.game);
 
   let failed = 0;

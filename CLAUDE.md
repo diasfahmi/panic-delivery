@@ -1,6 +1,10 @@
 # CLAUDE.md: working rules for this repo
 
-PANIC DELIVERY is a vanilla-JS canvas game: no framework, no bundler, classic `<script>` tags, global `PD` namespace. It has to keep working from `file://` and with no backend.
+PANIC DELIVERY has two games in one repo, and both must keep working with no backend.
+
+- **3D** (`/`): Three.js + Vite, ES modules in `src/`, built by `scripts/build.mjs`. It is being built phase by phase from the "PANIC DELIVERY 3D" plan; report and wait for approval after each phase.
+- **Classic 2D** (`/classic/`): vanilla JS in `classic/`, with classic `<script>` tags and a global `PD` namespace. It must keep working from `file://`. Do not change it unless asked.
+
 Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the layout.
 
 ## Workflow the owner expects
@@ -27,13 +31,22 @@ The owner describes a feature, then:
 
 ## Where things are
 
-- Gameplay numbers: `js/tuning.js` (`PD.TUNE`). Level time and goal: `LEVEL` in `js/game.js`.
-- If scoring changes, re-check the `submit_run` limits in the migration (see docs/SUPABASE.md), or real scores get rejected.
-- Backend client: `js/backend.js`. It must never throw or block gameplay.
-- Tests: `tests/*.test.js` (headless Chrome via `playwright-core`, harness in `tests/helpers.js`).
+- 3D:
+  - Simulation is pure JS in `src/world` and `src/vehicle/motorbike.js` (no Three.js, no DOM), and has unit tests.
+  - Driving numbers are in `BIKE_TUNE`.
+  - UI strings are Indonesian, in `src/core/i18n.js`.
+  - All sound goes through `AudioManager.play()`.
+- 3D tests:
+  - `tests/unit/*.test.mjs` (`node --test`).
+  - `tests/e2e/drive.test.cjs` (headless Chrome, driven through `window.PD3.debug`).
+- Classic gameplay numbers: `classic/js/tuning.js` (`PD.TUNE`). Level time and goal: `LEVEL` in `classic/js/game.js`.
+- If classic scoring changes, re-check the `submit_run` limits in the migration (see docs/SUPABASE.md), or real scores get rejected.
+- Backend client: `classic/js/backend.js`. It must never throw or block gameplay.
+- Classic tests: `tests/classic/*.test.cjs` (harness in `tests/classic/helpers.cjs`).
   - Use `until()` condition waits, not sleeps.
   - Use `freeze()` for exact state.
-  - `online.test.js` mocks Supabase.
-  - `tests/live/supabase.live.js` hits the real API and creates TestBot users; run it only when needed, and report the ids.
+  - `online.test.cjs` mocks Supabase.
+  - `tests/live/supabase.live.cjs` hits the real API and creates TestBot users; run it only when needed, and report the ids.
+- `package.json` is `"type": "module"`: Node scripts that use `require` must be `.cjs`.
 - Line endings are LF (`.gitattributes`). When writing files from scripts, write `\n`.
 - Commit messages: short imperative summary plus a body explaining why.

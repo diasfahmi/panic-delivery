@@ -1,6 +1,6 @@
 // Phase 5 (client side): identity, score upload, offline queue, leaderboard UI — against a MOCK Supabase.
 // The real database rules are tested separately by tests/live/supabase.live.js.
-const { openGame } = require('./helpers');
+const { openGame } = require('./helpers.cjs');
 const { spawn } = require('child_process');
 const path = require('path');
 
@@ -57,7 +57,7 @@ function mockServer() {
 }
 
 (async () => {
-  const server = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'serve.mjs'), path.join(__dirname, '..'), String(PORT)], { stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(__dirname, '..', '..', 'scripts', 'serve.mjs'), path.join(__dirname, '..', '..', 'classic'), String(PORT)], { stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 600));
   const S = mockServer();
   const t = await openGame({

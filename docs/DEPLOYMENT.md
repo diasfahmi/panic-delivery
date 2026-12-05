@@ -13,10 +13,11 @@ A push triggers the deploy automatically; there is nothing to run by hand.
 
 [vercel.json](../vercel.json):
 
-- **Install:** nothing (the game has no runtime dependencies).
-- **Build:** `node scripts/build.mjs`. It copies `index.html`, `css/` and `js/` to `dist/`, then writes `dist/js/config.js` from the env vars.
-- **Output:** `dist/`.
-- `js/config.js` is served with `max-age=0` so a config change takes effect immediately.
+- **Install:** Vercel's default `npm install` (needs `three` and `vite`).
+- **Build:** `node scripts/build.mjs`. It runs `vite build` for the 3D game into `dist/`, copies `classic/` to `dist/classic/`, then writes `dist/classic/js/config.js` from the env vars.
+- **Output:** `dist/`. `/` is the 3D game and `/classic/` is the 2D game.
+- `/classic/js/config.js` is served with `max-age=0` so a config change takes effect immediately.
+- `/assets/*` files have content hashes in their names, so they are cached as immutable.
 
 The build **refuses** a Supabase secret or service_role key, so a mistake can't ship it to browsers.
 
@@ -46,7 +47,7 @@ Changing a variable only affects the **next** deployment: redeploy, or push a co
    git push origin main
    git checkout development
    ```
-4. Watch the deployment in Vercel. When it is Ready, open the production URL and play one shift.
+4. Watch the deployment in Vercel. When it is Ready, open the production URL, drive the 3D game for a minute, and play one shift of `/classic/`.
 
 ## Rollback
 

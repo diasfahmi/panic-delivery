@@ -1,9 +1,15 @@
 # Development
 
+The repo holds two games:
+
+- **PANIC DELIVERY 3D** (v3, in progress): Three.js + Vite. It is served at `/`.
+- **PANIC DELIVERY Classic** (v2, the 2D canvas game): unchanged, served at `/classic/`. It is also kept frozen on the `legacy-2d` branch and the `v2.0` tag.
+
 ## Requirements
 
-- Node.js 18+.
+- Node.js 20.19+ (Vite 8 needs it).
 - Google Chrome or Microsoft Edge, for the automated tests. Set `CHROME=/path/to/browser` if it is not in a standard location.
+- A browser with WebGL. Without WebGL, the 3D page shows a message that links to `/classic/`.
 
 ## Setup
 
@@ -11,69 +17,75 @@
 git clone https://github.com/diasfahmi/panic-delivery.git
 cd panic-delivery
 npm install
-cp .env.example .env     # optional: fill in to enable the online features locally
-npm run dev              # http://localhost:5173
+cp .env.example .env     # optional: enables the classic game's online features locally
+npm run dev              # 3D game with hot reload: http://localhost:5173
+npm run preview          # full production build (3D + /classic) at http://localhost:4173
 ```
 
-Without a `.env` the game builds in **offline mode**: everything works except the nickname, leaderboard and online stats.
+`npm run dev` serves only the 3D game. To see `/classic/` too, use `npm run preview`.
+The 3D game must be served over HTTP; `file://` no longer works for it.
 
 ## Project layout
 
 ```
-index.html            Page, HUD and screen markup (script load order matters)
-css/style.css         HUD, menus, leaderboard styling
-js/config.js          Backend config placeholder (empty = offline). Overwritten in dist/ by the build
-js/util.js            Math helpers, colors, keyboard input
-js/tuning.js          PD.TUNE: every gameplay number (dash, near miss, combo, chaos, package types, NPCs)
-js/settings.js        Player settings (screen shake level), saved in localStorage
-js/backend.js         Supabase client (plain fetch): anonymous login, nickname, score upload, offline queue
-js/audio.js           Synthesized sound effects (WebAudio)
-js/map.js             Town generation, pre-rendered map, tile collision
-js/fx.js              Particles, floating text, screen shake
-js/entities.js        Courier, packages, pedestrians, cars, obstacles
-js/chaos.js           Chaos events (banana, angry customer, wind, traffic)
-js/ui.js              DOM HUD, screens, leaderboard UI
-js/game.js            Game rules, scoring, camera, rendering
-js/main.js            Boot and main loop
-scripts/build.mjs     Copies the game to dist/ and writes dist/js/config.js from env vars
-scripts/serve.mjs     Tiny static server: node scripts/serve.mjs <dir> <port>
-supabase/migrations/  Database schema (SQL), applied in filename order
-supabase/rollback/    Manual, destructive undo scripts. Never run automatically
-tests/                Headless browser tests (see below)
-docs/                 This documentation
+index.html              3D page: canvas, HUD, menus, touch controls markup
+src/main.js             Boot: WebGL check, creates the Game, exposes window.PD3 (debug hooks for tests)
+src/game.js             Orchestrator: fixed 60 Hz simulation step, events → sound/shake/toasts, render, UI state
+src/style.css           3D UI styles
+src/core/               math (rng, damp, angles), input (keyboard + touch → one state), settings (localStorage), i18n (Indonesian strings)
+src/world/              PURE simulation, no Three.js:
+  cityPlan.js           Kota Santara generator: 64×64 tile grid (4 m tiles), 5 areas, roads, buildings, bumps, potholes
+  collision.js          Box colliders in a spatial grid: circle push-out, line-of-sight checks
+  world.js              Builds the world queries (ground, surface, area) from the plan
+src/vehicle/            motorbike.js (arcade physics + BIKE_TUNE), bikeModel.js (Three.js scooter + rider)
+src/render/             scene + quality presets, chunked merged city meshes, sign texture atlas, chase camera
+src/audio/              AudioManager (buses master/music/sfx/env, spatial, voice limiting), synthesized SFX,
+                        engine sound, area ambience, music sequencer
+src/ui/                 Menus/HUD (ui.js), touch controls, map view
+classic/                The 2D game, unchanged (classic <script> tags, global PD namespace, runs from file://)
+scripts/build.mjs       vite build → dist/, then copies classic/ to dist/classic/ and writes its config.js
+scripts/env.mjs         Reads .env / env vars; refuses secret or service_role keys
+scripts/serve.mjs       Tiny static server: node scripts/serve.mjs <dir> <port>
+supabase/migrations/    Database schema (SQL), applied in filename order
+supabase/rollback/      Manual, destructive undo scripts. Never run automatically
+tests/                  See below
 ```
 
-The game uses classic `<script>` tags and a global `PD` namespace, with no ES modules, so it still runs from `file://`.
-A new JS file must be added to `index.html` in the right order.
+### Rules of thumb (3D)
 
-### Tuning
+- `src/world` and `src/vehicle/motorbike.js` must stay free of Three.js and the DOM. That keeps them unit-testable in Node.
+- Coordinates: X = east, Z = south, Y = up, in metres. Heading `h`: forward = `(sin h, cos h)`.
+- Driving numbers live in `BIKE_TUNE` in [src/vehicle/motorbike.js](../src/vehicle/motorbike.js). City layout lives in [src/world/cityPlan.js](../src/world/cityPlan.js).
+- Player-facing text goes in [src/core/i18n.js](../src/core/i18n.js), not inline.
+- Sounds are played only through `AudioManager.play(name, opts)`. Recipes are in `src/audio/sfx.js`. The voice limiter prevents sound spam.
+- Rendering budget: the city is merged into 64 m chunks, about 30 draw calls. Avoid adding per-object meshes; add geometry to the builders instead.
 
-Gameplay balance lives in [js/tuning.js](../js/tuning.js) (`PD.TUNE`); level size and time are in `LEVEL` at the top of `js/game.js`.
-Change numbers there, not inline in the logic.
+### Classic (2D) tuning
 
-**If you change the score formula**, check the plausibility rules in `submit_run`, which live in the Supabase migration. Otherwise real scores may be rejected. See [SUPABASE.md](SUPABASE.md).
+Balance lives in [classic/js/tuning.js](../classic/js/tuning.js) (`PD.TUNE`). **If you change the classic score formula**, check the plausibility rules in `submit_run` (Supabase migration), or real scores may be rejected. See [SUPABASE.md](SUPABASE.md).
 
 ## Tests
 
 ```bash
-npm test             # all tests/*.test.js, about 3 to 5 minutes
-node tests/skill.test.js           # a single file
-URL=http://localhost:5188/ node tests/smoke.test.js   # smoke test against a served build
-SHOTS=./shots node tests/smoke.test.js                # also save screenshots
-npm run test:live    # LIVE Supabase security test (creates 2 "TestBot" users, see SUPABASE.md)
+npm test               # everything: unit, build, 3D e2e, classic suites (about 5 to 8 minutes)
+npm run test:unit      # Node unit tests (city plan, physics, collision, audio voice limiting): seconds
+npm run test:e2e       # build + 3D end-to-end in headless Chrome (desktop + mobile viewport)
+npm run test:classic   # only the 2D suites
+npm run test:live      # LIVE Supabase security test (creates 2 "TestBot" users, see SUPABASE.md)
 ```
 
 | File | Covers |
 | --- | --- |
-| `smoke.test.js` | Movement, pickup, delivery, damage, NPCs, cars, pause, timeout, win, restart, no console errors |
-| `skill.test.js` | Dash cooldown, input buffer, near misses, combos, clean-dash bonus |
-| `chaos.test.js` | The four chaos events, NPC personalities and states, angry customers |
-| `variety.test.js` | Package types, their handling and bonuses, screen-shake setting |
-| `online.test.js` | Backend client against a **mock** Supabase: offline queue, retries, leaderboard states, XSS safety |
-| `live/supabase.live.js` | The **real** database rules (RLS, validation, rate limit) through the public API. Run on purpose only |
+| `unit/city.test.mjs` | Deterministic city, all 5 areas have buildings, free spawn in the hub, every road/area/address reachable, bumps and potholes placed legally |
+| `unit/physics.test.mjs` | Top speed, boost drain/refill, braking/reverse, coasting, steering direction, drift, hard vs gentle wall hits, bumps, potholes, grass, no NaN under random input |
+| `unit/collision.test.mjs` | Push-out, overlaps, line-of-sight |
+| `unit/audio.test.mjs` | Voice limiter (retrigger interval, per-sound cap, global cap) |
+| `e2e/drive.test.cjs` | 3D page renders, keyboard driving, drift, boost, horn, crash, bump, camera stays out of walls, area banners, pause, map, settings persist, touch controls (real multi-touch), 44 px buttons, portrait hint, `/classic/` works, no console errors |
+| `classic/*.test.cjs` | The 2D game suites (smoke, skill, chaos, variety, online with a mocked Supabase) |
+| `live/supabase.live.cjs` | The **real** database rules (RLS, validation, rate limit). Run on purpose only |
 
-Tests drive the real game in headless Chrome. They wait on conditions, not fixed sleeps, and freeze the game when they need exact state.
-Every test fails on any console error.
+The e2e tests drive the game through `window.PD3.debug` (`step`, `teleport`, `drive`, `stats`, `pixels`). They wait on conditions, not fixed sleeps, and fail on any console error.
+Headless Chrome renders with SwiftShader (software), so frame rates in tests are not representative of real devices.
 
 ## Git workflow
 
@@ -82,6 +94,7 @@ Every test fails on any console error.
 | `main` | Production. Only merged from `development` after review | https://panic-delivery-seven.vercel.app |
 | `development` | Day-to-day work | A Vercel **preview** URL (per push) |
 | `feature/<name>` (optional) | Bigger experiments | A Vercel preview URL |
+| `legacy-2d` | Frozen copy of the v2 2D game | Not deployed |
 
 The usual flow:
 
@@ -95,8 +108,8 @@ Rules: no force-push, no history rewrites, and no committing `.env` or any key o
 
 ## Adding a feature (checklist)
 
-1. Put new numbers in `js/tuning.js`.
-2. Keep the game working offline: backend calls must never block or throw.
-3. Add or extend a test in `tests/`.
+1. Keep simulation logic in `src/world` / `src/vehicle` (pure JS) and cover it with a unit test.
+2. Put tunable numbers in the tune objects, and strings in `i18n.js`.
+3. Add or extend an e2e check for anything visible or interactive.
 4. If the feature touches the database, add a **new** migration file (never edit an applied one) plus a rollback file. See [SUPABASE.md](SUPABASE.md).
 5. Run `npm test`, then commit and push to `development`.

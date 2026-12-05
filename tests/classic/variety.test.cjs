@@ -1,5 +1,5 @@
 // Phase 4: package types (fragile / heavy / oversized), screen-shake setting, feedback polish.
-const { openGame } = require('./helpers');
+const { openGame } = require('./helpers.cjs');
 
 (async () => {
   const t = await openGame();

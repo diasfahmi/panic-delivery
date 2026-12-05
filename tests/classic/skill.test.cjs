@@ -1,5 +1,5 @@
 // Phase 2: dash cooldown, near misses, clean dashes and combos.
-const { openGame } = require('./helpers');
+const { openGame } = require('./helpers.cjs');
 
 (async () => {
   const t = await openGame();

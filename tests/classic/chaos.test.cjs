@@ -1,5 +1,5 @@
 // Phase 3: chaos events and living NPCs.
-const { openGame } = require('./helpers');
+const { openGame } = require('./helpers.cjs');
 
 (async () => {
   const t = await openGame();

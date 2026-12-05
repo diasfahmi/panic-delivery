@@ -1,128 +1,79 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#2b2140">
+  <meta name="description" content="PANIC DELIVERY: kehidupan kacau seorang kurir Indonesia. Game 3D di browser.">
   <title>PANIC DELIVERY</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%23d39a5b' stroke='%232b2140' stroke-width='3'/%3E%3Crect x='3' y='14' width='26' height='5' fill='%2306d6a0'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main id="stage">
-    <canvas id="game" aria-label="PANIC DELIVERY game"></canvas>
+  <div id="app">
+    <canvas id="view" aria-label="PANIC DELIVERY 3D"></canvas>
 
-    <!-- In-game HUD -->
     <div id="hud" class="hidden">
-      <div class="hud-top">
-        <div class="card score"><div id="hud-pops"></div><small>SCORE</small><strong id="hud-score">0</strong><em id="hud-streak"></em></div>
-        <div class="card timer" id="hud-timer-card"><small>SHIFT ENDS IN</small><strong id="hud-timer">2:30</strong></div>
-        <div class="card goal"><small>DELIVERED</small><strong id="hud-goal">0 / 8</strong><div id="hud-pips"></div></div>
+      <div id="hud-area"></div>
+      <div id="hud-toast"></div>
+      <div id="hud-prompt" class="hidden"></div>
+      <div class="hud-speed">
+        <div class="speed-num"><strong id="hud-kmh">0</strong><small>km/j</small></div>
+        <div class="boost-bar" title="Ngebut (Shift)"><div id="hud-boost"></div><span>NGEBUT</span></div>
+        <div id="hud-street"></div>
       </div>
-      <div id="hud-combo" class="hidden"><strong id="hud-combo-mult">x1.0</strong><span>COMBO <b id="hud-combo-n">0</b></span><div class="combo-bar"><div id="hud-combo-bar"></div></div></div>
-      <div id="hud-dash"><kbd class="wide">SPACE</kbd><div class="dash-bar"><div id="hud-dash-fill"></div></div><span id="hud-dash-label">DASH</span></div>
-      <div id="hud-event" class="hidden"><small id="hud-event-tag">INCOMING!</small><strong id="hud-event-title"></strong><div class="event-bar"><div id="hud-event-bar"></div></div></div>
-      <div id="hud-ticker"></div>
-      <div id="hud-packages"></div>
-      <div id="hud-hint" class="hidden"></div>
     </div>
-    <div id="end-banner" class="hidden"></div>
-    <button id="btn-mute" title="Mute (M)">🔊</button>
+    <div id="stats" class="hidden"></div>
 
-    <!-- Start screen -->
-    <section id="screen-start" class="screen">
+    <section id="scr-start" class="screen">
       <div class="panel">
-        <div class="logo">
-          <span class="w1">PANIC</span>
-          <span class="w2">DELIVERY</span>
-          <div class="box-icon"></div>
+        <div class="logo"><span class="w1">PANIC</span><span class="w2">DELIVERY</span><span class="badge">3D</span></div>
+        <p class="tagline" id="tagline"></p>
+        <button id="btn-start" class="big-btn"></button>
+        <div class="help">
+          <div id="help-keys" class="keys"></div>
+          <p id="help-touch" class="touch-only small"></p>
         </div>
-        <p class="tagline">You are the worst courier in town. Deliver anyway.</p>
-        <div class="howto">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Run around in a panic</span></div>
-          <div><kbd class="wide">SPACE</kbd><span>Dash (2s cooldown). Skim past cars &amp; people for <b>NEAR MISS</b> combos</span></div>
-          <div><i class="dot depot"></i><span>Grab up to 3 packages at the purple <b>DEPOT</b></span></div>
-          <div><i class="dot dest"></i><span>Run to the colored door markers to deliver</span></div>
-          <div><i class="dot boom"></i><span>Crashes damage packages. Bananas are a war crime.</span></div>
-          <div><i class="dot pkgs"></i><span><b>Fragile</b> breaks easily · <b>Heavy</b> slows you · <b>Oversized</b> is wide &amp; catches wind</span></div>
-          <div><i class="dot chaos"></i><span>Chaos events strike at random. Angry customers chase you!</span></div>
+        <p class="note" id="proto-note"></p>
+        <div class="row-btns">
+          <button class="ghost-btn btn-settings" type="button"></button>
+          <a class="ghost-btn" id="link-classic" href="./classic/"></a>
         </div>
-        <p class="goal-line">Deliver <b>8 packages</b> in <b>2:30</b>. Faster + less broken = more points.</p>
-        <div id="profile-box" class="profile hidden">
-          <div id="profile-view" class="hidden">Playing as <b id="profile-name"></b> <button id="btn-nick-edit" class="link-btn" type="button">change</button></div>
-          <form id="nick-form" class="nick-form hidden">
-            <label for="nick-input">Courier nickname (for the global leaderboard)</label>
-            <div><input id="nick-input" maxlength="16" placeholder="e.g. Speedy Sam" autocomplete="off" spellcheck="false"><button type="submit" class="small-btn">Save</button></div>
-          </form>
-          <p id="nick-msg" class="small"></p>
-        </div>
-        <button id="btn-start" class="big-btn">START SHIFT</button>
-        <p class="small">Press <kbd>ENTER</kbd> to start · <kbd>P</kbd> pause · <kbd>M</kbd> mute</p>
-        <p class="small" id="start-best"></p>
-        <div class="row-btns"><button class="ghost-btn btn-board" type="button">Leaderboard</button><button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button></div>
       </div>
     </section>
 
-    <!-- Pause -->
-    <section id="screen-pause" class="screen hidden">
+    <section id="scr-pause" class="screen hidden">
       <div class="panel slim">
-        <h2>COFFEE BREAK</h2>
-        <p class="tagline">The packages will wait. The timer won't... except right now.</p>
-        <button id="btn-resume" class="big-btn">RESUME</button>
-        <button id="btn-pause-restart" class="ghost-btn">Restart shift (R)</button>
-        <button class="ghost-btn setting-shake" type="button">Screen shake: NORMAL</button>
+        <h2 id="pause-title"></h2>
+        <p class="tagline" id="pause-sub"></p>
+        <button id="btn-resume" class="big-btn"></button>
+        <div class="col-btns">
+          <button class="ghost-btn btn-settings" type="button"></button>
+          <button class="ghost-btn" id="btn-hub" type="button"></button>
+          <button class="ghost-btn" id="btn-menu" type="button"></button>
+        </div>
       </div>
     </section>
 
-    <!-- Results -->
-    <section id="screen-results" class="screen hidden">
-      <div class="panel">
-        <h2 id="res-title">SHIFT COMPLETE</h2>
-        <p class="tagline" id="res-sub"></p>
-        <div id="res-stars"></div>
-        <div class="rank-label">Performance review</div>
-        <div id="res-rank"></div>
-        <div class="final"><small>FINAL SCORE</small><strong id="res-score">0</strong><em id="res-best"></em></div>
-        <div id="res-stats"></div>
-        <p id="res-note"></p>
-        <p id="res-online" class="online-status hidden"></p>
-        <button id="btn-restart" class="big-btn">TRY AGAIN</button>
-        <button class="ghost-btn btn-board" type="button">Leaderboard</button>
-        <p class="small">Press <kbd>ENTER</kbd> or <kbd>R</kbd> to restart</p>
+    <section id="scr-settings" class="screen hidden">
+      <div class="panel slim">
+        <h2 id="settings-title"></h2>
+        <div id="settings-form"></div>
+        <button id="btn-settings-back" class="big-btn small-big" type="button"></button>
       </div>
     </section>
-    <!-- Leaderboard + your stats -->
-    <section id="screen-board" class="screen hidden">
-      <div class="panel board">
-        <h2>GLOBAL LEADERBOARD</h2>
-        <div id="board-me" class="board-me"></div>
-        <form id="board-nick-form" class="nick-form hidden">
-          <label for="board-nick-input">Pick a nickname to join the leaderboard</label>
-          <div><input id="board-nick-input" maxlength="16" placeholder="e.g. Speedy Sam" autocomplete="off" spellcheck="false"><button type="submit" class="small-btn">Save</button></div>
-          <p id="board-nick-msg" class="small"></p>
-        </form>
-        <div id="board-status" class="board-status"></div>
-        <table id="board-table" class="hidden">
-          <thead><tr><th>#</th><th>Courier</th><th>Best score</th><th>Deliveries</th><th>Best shift</th></tr></thead>
-          <tbody id="board-rows"></tbody>
-        </table>
-        <div class="row-btns"><button id="btn-board-refresh" class="ghost-btn" type="button">Refresh</button><button id="btn-board-close" class="big-btn small-big" type="button">BACK</button></div>
-        <p class="small"><kbd>ESC</kbd> to go back</p>
-      </div>
-    </section>
-  </main>
 
-  <script src="js/config.js"></script>
-  <script src="js/util.js"></script>
-  <script src="js/tuning.js"></script>
-  <script src="js/settings.js"></script>
-  <script src="js/backend.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/map.js"></script>
-  <script src="js/fx.js"></script>
-  <script src="js/entities.js"></script>
-  <script src="js/chaos.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/main.js"></script>
+    <section id="scr-map" class="screen hidden">
+      <div class="panel map-panel">
+        <h2 id="map-title"></h2>
+        <canvas id="map-canvas" width="640" height="640"></canvas>
+        <button id="btn-map-close" class="ghost-btn" type="button"></button>
+      </div>
+    </section>
+
+    <div id="rotate-hint" class="hidden"></div>
+    <div id="loading">Memuat Kota Santara…</div>
+    <noscript><div id="noscript">PANIC DELIVERY butuh JavaScript. <a href="./classic/">Versi klasik</a> juga butuh, maaf!</div></noscript>
+  </div>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>

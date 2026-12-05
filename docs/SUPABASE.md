@@ -16,7 +16,7 @@ Clearing browser data means a new identity.
 
 ## API used by the game
 
-All calls go through [js/backend.js](../js/backend.js) with plain `fetch` and an 8 s timeout. They never throw.
+All calls go through [classic/js/backend.js](../classic/js/backend.js) (the classic game; the 3D game has no online features yet) with plain `fetch` and an 8 s timeout. They never throw.
 
 | Call | Purpose |
 | --- | --- |

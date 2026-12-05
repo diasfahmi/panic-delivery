@@ -25,7 +25,7 @@ function findChrome() {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  const url = process.env.URL || require('url').pathToFileURL(path.resolve(__dirname, '..', 'index.html')).href;
+  const url = process.env.URL || require('url').pathToFileURL(path.resolve(__dirname, '..', '..', 'classic', 'index.html')).href;
   await page.goto(url);
   await page.waitForFunction(() => window.PD && PD.game);
   const shots = process.env.SHOTS;

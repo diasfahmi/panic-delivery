@@ -1,23 +1,43 @@
 # PANIC DELIVERY
 
-A chaotic top-down delivery arcade game. You are the worst courier in town. Deliver anyway.
+**PANIC DELIVERY 3D** (in development) is a third-person delivery game about the chaotic life of an Indonesian courier.
+You ride a scooter through **Kota Santara**, a fictional city with five areas: the courier hub, a traditional market, downtown, a kampung of narrow alleys, and a residential district.
+
+**PANIC DELIVERY Classic** is the original 2D top-down arcade game. It is still playable at `/classic/`.
 
 **Play:** https://panic-delivery-seven.vercel.app/
 
-Plain HTML5 Canvas + vanilla JavaScript + CSS. No framework, no bundler, no asset files (sound is synthesized).
-An optional Supabase backend adds nicknames, a global leaderboard and player stats; without it the game runs fully offline.
+The 3D game is built with Three.js and Vite. All sound is synthesized in the browser, and there are no external assets.
+An optional Supabase backend gives the classic game nicknames, a global leaderboard and player stats. Without it, everything runs offline.
 
 ## Quick start
 
 ```bash
-npm install          # once: installs the test browser driver (playwright-core)
-npm run dev          # builds dist/ and serves it at http://localhost:5173
-npm test             # runs every automated test (needs Chrome or Edge installed)
+npm install          # once
+npm run dev          # 3D game with hot reload at http://localhost:5173
+npm run preview      # production build (3D + /classic) at http://localhost:4173
+npm test             # every automated test (needs Chrome or Edge installed)
 ```
 
-You can also just open `index.html` from disk: the game runs from `file://` in offline mode.
+## 3D controls (Phase 1: free roam)
 
-## How to play
+| Key | Action |
+| --- | --- |
+| `W` / `↑` | Gas |
+| `S` / `↓` | Brake, then reverse |
+| `A D` / `← →` | Steer |
+| `Space` | Handbrake / drift |
+| `Shift` | Boost ("NGEBUT"), drains the bar |
+| `H` | Horn |
+| `E` | Interact (order board at the hub) |
+| `M` | City map |
+| `Esc` / `P` | Pause |
+| `F3` | Performance stats |
+
+On phones and tablets, touch controls appear automatically: a steering pad on the left, and GAS / REM / NGEBUT / DRIFT buttons on the right. Landscape is recommended.
+Deliveries, packages, rivals and chaos events arrive in later phases.
+
+## How to play Classic (2D, `/classic/`)
 
 | Key | Action |
 | --- | --- |
@@ -65,7 +85,7 @@ Delivery: `(100 + condition × 1.5 + speed bonus + type bonus) × streak × comb
   - ★★ win.
   - ★ 4+ deliveries.
 
-All of these numbers live in [js/tuning.js](js/tuning.js).
+All of these numbers live in [classic/js/tuning.js](classic/js/tuning.js).
 
 ## Documentation
 

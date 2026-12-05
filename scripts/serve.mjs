@@ -5,11 +5,11 @@ import { extname, join, normalize, resolve } from 'node:path';
 
 const dir = resolve(process.argv[2] || 'dist');
 const port = Number(process.argv[3] || process.env.PORT || 5173);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.glb': 'model/gltf-binary', '.webp': 'image/webp' };
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const file = normalize(join(dir, path === '/' ? 'index.html' : path));
+  const file = normalize(join(dir, path.endsWith('/') ? path + 'index.html' : path));
   if (!file.startsWith(dir)) { res.writeHead(403).end(); return; }
   try {
     const body = await readFile(file);
