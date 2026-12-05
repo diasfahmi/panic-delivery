@@ -41,21 +41,36 @@
     src.start(t);
   }
 
+  const vary = (f) => f * (0.92 + Math.random() * 0.16); // small pitch variation so repeats don't grate
+
   PD.Sfx = {
     unlock: ensure,
     toggleMute() { muted = !muted; return muted; },
     get muted() { return muted; },
-    pickup() { tone(440, 0.08, 'square', 0.2, 880); tone(880, 0.08, 'square', 0.15, 1320, 0.07); },
+    pickup() { const f = vary(440); tone(f, 0.08, 'square', 0.2, f * 2); tone(f * 2, 0.08, 'square', 0.15, f * 3, 0.07); },
+    heavyPickup() { tone(vary(110), 0.2, 'square', 0.2, 70); },
+    glassTink() { tone(vary(2400), 0.09, 'sine', 0.12, 3000); tone(vary(3100), 0.06, 'sine', 0.08, null, 0.04); },
     deliver() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.3, null, i * 0.07)); },
     bonk(power = 1) { tone(220 * (0.8 + Math.random() * 0.4), 0.18, 'square', 0.25 * power, 70); noise(0.08, 0.2 * power, 900); },
-    boing() { tone(180, 0.25, 'sine', 0.35, 520); },
+    boing() { const f = vary(180); tone(f, 0.25, 'sine', 0.35, f * 2.9); },
     honk() { tone(370, 0.14, 'sawtooth', 0.15); tone(311, 0.18, 'sawtooth', 0.15, null, 0.16); },
     slip() { tone(300, 0.5, 'sine', 0.3, 1400); },
     splash() { noise(0.25, 0.25, 2500); },
-    yelp() { tone(700, 0.12, 'triangle', 0.2, 1100); },
+    yelp() { const f = vary(700); tone(f, 0.12, 'triangle', 0.2, f * 1.6); },
     explode() { noise(0.6, 0.5, 700); tone(120, 0.5, 'square', 0.25, 40); },
     tick() { tone(1200, 0.04, 'square', 0.12); },
-    dash() { tone(200, 0.15, 'sawtooth', 0.12, 600); },
+    dash() { tone(200 * (0.9 + Math.random() * 0.2), 0.15, 'sawtooth', 0.12, 600); noise(0.12, 0.08, 3000); },
+    dashReady() { tone(1320, 0.06, 'sine', 0.12); tone(1760, 0.08, 'sine', 0.1, null, 0.05); },
+    denied() { tone(140, 0.07, 'square', 0.08); },
+    // Whoosh that climbs in pitch as the combo grows.
+    nearMiss(combo = 0) { const f = 500 + Math.min(combo, 12) * 60; tone(f, 0.12, 'triangle', 0.18, f * 1.8); noise(0.15, 0.1, 4000); },
+    cleanDash() { [784, 988, 1175].forEach((f, i) => tone(f, 0.08, 'square', 0.12, null, i * 0.05)); },
+    alarm() { [880, 660, 880, 660].forEach((f, i) => tone(f, 0.12, 'square', 0.1, null, i * 0.13)); },
+    wind() { noise(1.6, 0.18, 600); noise(1.2, 0.12, 1400, 0.5); },
+    angry() { tone(110, 0.4, 'sawtooth', 0.18, 80); tone(95, 0.35, 'sawtooth', 0.14, 70, 0.25); },
+    slap() { noise(0.07, 0.45, 5000); tone(520, 0.08, 'square', 0.18, 260); },
+    splat() { noise(0.1, 0.18, 1800); tone(260 + Math.random() * 80, 0.08, 'sine', 0.12, 120); },
+    comboBreak() { tone(400, 0.25, 'sawtooth', 0.12, 120); },
     win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.25, 'triangle', 0.3, null, i * 0.1)); },
     lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.3, null, i * 0.15)); },
     click() { tone(660, 0.05, 'square', 0.15); },

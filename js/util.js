@@ -40,7 +40,10 @@ window.PD = window.PD || {};
     pressed: Object.create(null),
     init() {
       const block = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+      // Typing in a text box (nickname) must not move the courier or trigger shortcuts.
+      const typing = (e) => e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       window.addEventListener('keydown', (e) => {
+        if (typing(e)) return;
         if (block.has(e.code)) e.preventDefault();
         if (!e.repeat) this.pressed[e.code] = true;
         this.keys[e.code] = true;
