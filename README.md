@@ -2,78 +2,77 @@
 
 A chaotic top-down delivery arcade game. You are the worst courier in town. Deliver anyway.
 
-Plain HTML5 Canvas + vanilla JavaScript + CSS. No frameworks, no build step, no asset files.
+**Play:** https://panic-delivery-seven.vercel.app/
 
-## Run it
+Plain HTML5 Canvas + vanilla JavaScript + CSS. No framework, no bundler, no asset files (sound is synthesized).
+An optional Supabase backend adds nicknames, a global leaderboard and player stats; without it the game runs fully offline.
 
-Open `index.html` in a modern browser (Chrome, Edge, Firefox, Safari). That's it. It works straight from the file system (`file://`).
-
-If your browser is fussy about local files, serve the folder instead:
+## Quick start
 
 ```bash
-python3 -m http.server 8000   # then open http://localhost:8000
+npm install          # once: installs the test browser driver (playwright-core)
+npm run dev          # builds dist/ and serves it at http://localhost:5173
+npm test             # runs every automated test (needs Chrome or Edge installed)
 ```
+
+You can also just open `index.html` from disk: the game runs from `file://` in offline mode.
 
 ## How to play
 
 | Key | Action |
 | --- | --- |
 | `W A S D` / arrow keys | Move |
-| `Space` | Dash: very fast, very crashy |
-| `P` / `Esc` | Pause (press `R` while paused to restart) |
+| `Space` | Dash (2 s cooldown). Skim past cars and people for near-miss points |
+| `P` / `Esc` | Pause (`R` while paused restarts) |
 | `M` | Mute |
 | `Enter` | Start / restart |
 
-1. Run into the glowing **PICKUP** circle at the purple **DEPOT**. You can carry up to 3 packages.
-2. Each package has a colored ribbon. Follow the matching arrow (edge of the screen), the minimap dot, or the bouncing marker to the customer's door.
-3. Step on the door marker to deliver.
-4. **Goal:** deliver 8 packages before the 2:30 shift ends.
+Keyboard only. There are no touch controls, so phones are not supported.
 
-### Chaos
+1. Grab up to 3 packages at the purple **DEPOT**.
+2. Follow the colored arrows, the minimap or the bouncing marker to each customer's door.
+3. Deliver **8 packages before the 2:30 shift ends**.
 
-- Hitting walls, crates, trash cans, pedestrians or cars damages every package you carry. Fragile items (eggs, glass swans, cakes) break faster than bowling balls.
-- Hard hits knock the top package off your stack. Walk over it to pick it back up.
-- A package at 0% explodes into confetti (-50 points).
-- Puddles make you slide. Bananas make you spin out. New obstacles appear while you play.
-- Cars brake and honk if you stand in front of them, but they hit hard if you run into them.
+### What makes it chaotic
+
+- **Crashes** damage everything you carry. Hard hits knock packages off your stack. A package at 0% explodes (-50).
+- **Package types:**
+  - **Fragile:** breaks easily, with a bonus if delivered at 85% or better.
+  - **Heavy:** you walk slower and dash shorter, with a delivery bonus.
+  - **Oversized:** you get wider and catch the wind, with a delivery bonus.
+- **Chaos events**, one at a time, about every 14 to 22 s:
+  - **Banana Disaster:** a truck spills bananas and slick spots.
+  - **Angry Customer:** someone chases you.
+  - **Windy Day:** a gust pushes you around.
+  - **Traffic Chaos:** rush-hour cars.
+- **Living town:** pedestrians have personalities (joggers, phone zombies, nervous dodgers, grumpy people who get angry if you bump them).
 
 ### Scoring
 
-Each delivery: `(100 + condition × 1.5 + speed bonus) × streak multiplier`
+Delivery: `(100 + condition × 1.5 + speed bonus + type bonus) × streak × combo`
 
-- **Condition:** package health (0 to 100%).
-- **Speed bonus:** up to +120, less the longer the package was carried.
-- **Streak:** each delivery without a damaging crash adds ×0.25 (max ×2.0). Any damaging crash resets it.
-- **Time bonus:** finishing early gives +10 per second left.
+- **Speed bonus:** up to +120, shrinking the longer you carried the package.
+- **Streak:** +×0.25 per delivery without a damaging crash (max ×2). A crash resets it.
+- **Combo:**
+  - Near misses, clean dashes and deliveries build the combo: +×0.1 each, max ×2.
+  - It drops if you go 4 s without one, or crash.
+- **Near misses:**
+  - Car 60, person 30, obstacle 20.
+  - Doubled while dashing; multiplied by combo.
+- **Time bonus:** +10 per second left when you win.
+- **Stars:**
+  - ★★★ win with 4500+.
+  - ★★ win.
+  - ★ 4+ deliveries.
 
-You get a performance review and 0 to 3 stars at the end. Your best score is saved in the browser.
+All of these numbers live in [js/tuning.js](js/tuning.js).
 
-## Project structure
+## Documentation
 
-```
-index.html        Page, HUD and screen markup
-css/style.css     HUD and menu styling
-js/util.js        Math helpers, colors, keyboard input
-js/audio.js       Synthesized sound effects (WebAudio, no files)
-js/map.js         Town generation, pre-rendered low-poly map, tile collision
-js/fx.js          Particles, floating text, speech bubbles, screen shake
-js/entities.js    Courier, pedestrians, cars, obstacles, loose packages
-js/ui.js          DOM HUD and start / pause / results screens
-js/game.js        Game rules, interactions, camera, rendering
-js/main.js        Boot and main loop
-tests/smoke.test.js  Headless browser test (optional)
-```
-
-The game uses classic `<script>` tags (no ES modules) on purpose, so it runs from `file://` without a server.
-
-Tuning values (time limit, delivery goal, number of pedestrians, cars and obstacles) are in `LEVEL` at the top of `js/game.js`.
-
-## Tests (optional)
-
-The smoke test drives the real game in headless Chrome. It checks movement, pickup, delivery, scoring, package damage, pedestrians, cars, bananas, obstacle spawning, pause, time-out, the win path and restart, and fails on any console error.
-
-```bash
-npm install playwright        # once
-node tests/smoke.test.js      # set CHROME=/path/to/chrome if needed
-SHOTS=/tmp node tests/smoke.test.js   # also saves screenshots
-```
+| Doc | What's in it |
+| --- | --- |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Project layout, local setup, tests, Git workflow, how to add a feature |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Vercel setup, preview vs production, environment variables, rollback |
+| [docs/SUPABASE.md](docs/SUPABASE.md) | Backend design, security model, migrations, setting up a new project |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common problems and fixes |
+| [CLAUDE.md](CLAUDE.md) | Working rules for Claude Code sessions on this repo |
